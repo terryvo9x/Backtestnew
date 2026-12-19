@@ -1,0 +1,6 @@
+{
+  "name": "TradeReplay Pro",
+  "description": "A professional-grade trading replay and backtesting engine with canvas-based charting, technical indicators, and performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

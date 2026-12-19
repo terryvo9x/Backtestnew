@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-elevated: var(--bg-elevated);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-bull: #089981;
+  --color-bear: #f23645;
+  --color-accent: #2962ff;
+  --color-accent-hover: #1e53e5;
+}
+
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f8f9fd;
+  --bg-elevated: #f0f3fa;
+  --border: #e0e3eb;
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --text-primary: #131722;
+  --text-secondary: #6a6d78;
+}
+
+.dark {
+  --bg-primary: #131722;
+  --bg-secondary: #1e222d;
+  --bg-elevated: #2a2e39;
+  --border: #2a2e39;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --text-primary: #d1d4dc;
+  --text-secondary: #868993;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg-primary text-text-primary font-sans overflow-hidden antialiased;
+  }
+}
+
+/* Thin TradingView-style scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 123, 134, 0.35);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 123, 134, 0.55);
+}
+
+.tv-button {
+  @apply flex items-center justify-center rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors duration-150 cursor-pointer;
+}
+
+.tv-button:focus-visible {
+  @apply outline-none ring-2 ring-accent/50;
+}
+
+/* Ensure crisp tabular alignment for numbers across panels */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
