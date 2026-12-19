@@ -180,6 +180,20 @@ export const Chart: React.FC = () => {
 
   const mousePosRef = useRef({ x: -1, y: -1 });
   const lastMousePosRef = useRef({ x: 0, y: 0 });
+  const pinchStateRef = useRef<{ dist: number; midX: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const isTouchActiveRef = useRef(false);
+  const interactionRef = useRef<{
+    start: (x: number, y: number, isTouch: boolean) => void;
+    move: (x: number, y: number, shiftKey: boolean, isTouch: boolean) => void;
+    end: () => void;
+    doubleTap: (x: number, y: number) => void;
+  }>({
+    start: () => {},
+    move: () => {},
+    end: () => {},
+    doubleTap: () => {},
+  });
 
   const scaleManagerRef = useRef<ScaleManager>(
     new ScaleManager({
@@ -234,11 +248,12 @@ export const Chart: React.FC = () => {
     [scheduleRender]
   );
 
-  // Cleanup any pending rAF on unmount
+  // Cleanup any pending rAF on unmount (reset ref to null for React 19 StrictMode remounts)
   useEffect(() => {
     return () => {
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
       }
     };
   }, []);
@@ -776,17 +791,17 @@ export const Chart: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
-  // Mouse handlers
-  const handleMouseDown = (e: React.MouseEvent) => {
+  // Shared pointer handlers (used by both desktop mouse and mobile touch)
+  const startInteraction = (x: number, y: number, isTouch: boolean) => {
     const canvas = crosshairCanvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
     const chartWidth = dimensions.width - PRICE_AXIS_WIDTH;
     const chartHeight = dimensions.height - TIME_AXIS_HEIGHT;
+    const posHitTol = isTouch ? 18 : 8;
+    const hitTol = isTouch ? 20 : 10;
 
     lastMousePosRef.current = { x, y };
+    mousePosRef.current = { x, y };
 
     if (x > chartWidth) {
       setIsScalingY(true);
@@ -823,10 +838,10 @@ export const Chart: React.FC = () => {
         );
 
         if (
-          x >= layout.closeX &&
-          x <= layout.closeX + layout.closeW &&
-          y >= layout.labelY &&
-          y <= layout.labelY + layout.labelH
+          x >= layout.closeX - (isTouch ? 6 : 0) &&
+          x <= layout.closeX + layout.closeW + (isTouch ? 6 : 0) &&
+          y >= layout.labelY - (isTouch ? 6 : 0) &&
+          y <= layout.labelY + layout.labelH + (isTouch ? 6 : 0)
         ) {
           if (currentCandle) {
             closePosition(pos.id, currentCandle.close, currentCandle.time);
@@ -836,15 +851,15 @@ export const Chart: React.FC = () => {
           return;
         }
 
-        if (Math.abs(y - entryY) < 8) {
+        if (Math.abs(y - entryY) < posHitTol) {
           setDraggingPosition({ id: pos.id, type: 'entry' });
           return;
         }
-        if (pos.sl !== undefined && Math.abs(y - scaleManager.getY(pos.sl)) < 8) {
+        if (pos.sl !== undefined && Math.abs(y - scaleManager.getY(pos.sl)) < posHitTol) {
           setDraggingPosition({ id: pos.id, type: 'sl' });
           return;
         }
-        if (pos.tp !== undefined && Math.abs(y - scaleManager.getY(pos.tp)) < 8) {
+        if (pos.tp !== undefined && Math.abs(y - scaleManager.getY(pos.tp)) < posHitTol) {
           setDraggingPosition({ id: pos.id, type: 'tp' });
           return;
         }
@@ -869,7 +884,8 @@ export const Chart: React.FC = () => {
         visibleCandles,
         timeframe,
         ctx,
-        selectedDrawingId
+        selectedDrawingId,
+        hitTol
       );
 
       if (hit) {
@@ -1000,12 +1016,9 @@ export const Chart: React.FC = () => {
     });
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const moveInteraction = (x: number, y: number, shiftKey: boolean, isTouch: boolean) => {
     const canvas = crosshairCanvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
     const chartWidth = dimensions.width - PRICE_AXIS_WIDTH;
     const chartHeight = dimensions.height - TIME_AXIS_HEIGHT;
 
@@ -1026,7 +1039,7 @@ export const Chart: React.FC = () => {
     }
 
     // Optional Shift magnet snap to nearest OHLC
-    if (e.shiftKey && visibleCandles[targetIndex]) {
+    if (shiftKey && !isTouch && visibleCandles[targetIndex]) {
       const candle = visibleCandles[targetIndex];
       const ohlc = [candle.open, candle.high, candle.low, candle.close];
       let minDist = Infinity;
@@ -1242,17 +1255,25 @@ export const Chart: React.FC = () => {
         }
       }
     }
-    canvas.style.cursor = nextCursor;
+    if (!isTouch) canvas.style.cursor = nextCursor;
   };
 
-  const handleMouseUp = () => {
+  const endInteraction = () => {
     if (
       currentDrawing &&
       currentDrawing.type !== 'long' &&
       currentDrawing.type !== 'short' &&
       currentDrawing.type !== 'callout'
     ) {
-      addDrawing(currentDrawing);
+      const p1 = currentDrawing.points[0];
+      const p2 = currentDrawing.points[1];
+      const dx = p1 && p2 ? Math.abs((p2.x ?? 0) - (p1.x ?? 0)) : 0;
+      const dy = p1 && p2 ? Math.abs((p2.y ?? 0) - (p1.y ?? 0)) : 0;
+      // Guard against accidental zero-size single taps/clicks creating invisible drawings
+      if (dx >= 6 || dy >= 6) {
+        addDrawing(currentDrawing);
+        setSelectedDrawingId(currentDrawing.id);
+      }
       setCurrentDrawing(null);
       setActiveTool('cursor');
     }
@@ -1263,6 +1284,25 @@ export const Chart: React.FC = () => {
     setDraggingPosition(null);
     setDraggingDrawing(null);
     setDraggingHandle(null);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (isTouchActiveRef.current) return;
+    const rect = crosshairCanvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    startInteraction(e.clientX - rect.left, e.clientY - rect.top, false);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isTouchActiveRef.current) return;
+    const rect = crosshairCanvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    moveInteraction(e.clientX - rect.left, e.clientY - rect.top, e.shiftKey, false);
+  };
+
+  const handleMouseUp = () => {
+    if (isTouchActiveRef.current) return;
+    endInteraction();
   };
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -1284,13 +1324,9 @@ export const Chart: React.FC = () => {
     }
   };
 
-  const handleDoubleClick = (e: React.MouseEvent) => {
+  const triggerDoubleTap = (x: number, y: number) => {
     const canvas = crosshairCanvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
     if (x > dimensions.width - PRICE_AXIS_WIDTH) {
       viewStateRef.current.scaleY = 1;
       viewStateRef.current.offsetY = 0;
@@ -1315,7 +1351,8 @@ export const Chart: React.FC = () => {
       visibleCandles,
       timeframe,
       ctx,
-      selectedDrawingId
+      selectedDrawingId,
+      isTouchActiveRef.current ? 20 : 10
     );
     if (hit && (hit.type === 'body' || hit.type === 'handle')) {
       const drawing = drawings.find((d) => d.id === hit.drawingId);
@@ -1326,6 +1363,121 @@ export const Chart: React.FC = () => {
       }
     }
   };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    const rect = crosshairCanvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    triggerDoubleTap(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  interactionRef.current = {
+    start: startInteraction,
+    move: moveInteraction,
+    end: endInteraction,
+    doubleTap: triggerDoubleTap,
+  };
+
+  // Native non-passive touch listeners for smooth 1-finger pan/draw/drag & 2-finger pinch zoom
+  useEffect(() => {
+    const canvas = crosshairCanvasRef.current;
+    if (!canvas) return;
+
+    const getTouchDist = (t1: Touch, t2: Touch) =>
+      Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      e.preventDefault();
+      isTouchActiveRef.current = true;
+      const rect = canvas.getBoundingClientRect();
+
+      if (e.touches.length === 2) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        pinchStateRef.current = {
+          dist: Math.max(10, getTouchDist(t1, t2)),
+          midX: (t1.clientX + t2.clientX) / 2 - rect.left,
+        };
+        setIsDragging(false);
+        setIsScalingX(false);
+        setIsScalingY(false);
+        return;
+      }
+
+      pinchStateRef.current = null;
+      const t = e.touches[0];
+      const x = t.clientX - rect.left;
+      const y = t.clientY - rect.top;
+
+      // Double-tap detection for axis reset / text edit
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (prev && now - prev.time < 280 && Math.hypot(x - prev.x, y - prev.y) < 28) {
+        lastTapRef.current = null;
+        interactionRef.current.doubleTap(x, y);
+        return;
+      }
+      lastTapRef.current = { time: now, x, y };
+
+      interactionRef.current.start(x, y, true);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+
+      if (e.touches.length === 2 && pinchStateRef.current) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const dist = Math.max(10, getTouchDist(t1, t2));
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const ratio = dist / pinchStateRef.current.dist;
+        const oldScaleX = viewStateRef.current.scaleX;
+        const newScaleX = Math.max(1.5, Math.min(180, oldScaleX * ratio));
+
+        if (newScaleX !== oldScaleX) {
+          viewStateRef.current.offsetX =
+            (midX + viewStateRef.current.offsetX) * (newScaleX / oldScaleX) - midX;
+          viewStateRef.current.scaleX = newScaleX;
+        }
+        // Also gently pan horizontally as the pinch center moves
+        viewStateRef.current.offsetX -= midX - pinchStateRef.current.midX;
+        pinchStateRef.current = { dist, midX };
+
+        setViewState((prev) => (prev.autoScroll ? { ...prev, autoScroll: false } : prev));
+        markDirty('all');
+        return;
+      }
+
+      const t = e.touches[0];
+      interactionRef.current.move(t.clientX - rect.left, t.clientY - rect.top, false, true);
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStateRef.current = null;
+      }
+      if (e.touches.length === 0) {
+        interactionRef.current.end();
+        // Keep touch guard briefly so synthesized mouse events are ignored
+        window.setTimeout(() => {
+          isTouchActiveRef.current = false;
+        }, 250);
+      }
+    };
+
+    canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd);
+    canvas.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      canvas.removeEventListener('touchstart', onTouchStart);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [markDirty]);
 
   // Mouse wheel zoom/pan
   useEffect(() => {
@@ -1385,7 +1537,7 @@ export const Chart: React.FC = () => {
       <canvas ref={overlayCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
       <canvas
         ref={crosshairCanvasRef}
-        className="absolute inset-0 w-full h-full cursor-crosshair"
+        className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -1403,15 +1555,15 @@ export const Chart: React.FC = () => {
         }}
       />
 
-      {/* TradingView-style clean top-left OHLC legend */}
+      {/* TradingView-style clean top-left OHLC legend (compact on mobile) */}
       {visibleCandles.length > 0 && activeOHLC && (
-        <div className="absolute top-2.5 left-3 z-10 pointer-events-none flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] select-none">
+        <div className="absolute top-2 left-2.5 sm:top-2.5 sm:left-3 z-10 pointer-events-none max-w-[calc(100%-78px)] flex flex-wrap items-center gap-x-1.5 sm:gap-x-2.5 gap-y-0.5 text-[10px] sm:text-[11px] select-none">
           <span className="font-semibold text-text-primary tracking-tight">
             {activeSymbol || 'Chart'}
           </span>
           <span className="text-text-secondary">·</span>
           <span className="font-medium text-text-secondary">{timeframe}</span>
-          <div className="flex items-center gap-2 font-mono tabular-nums text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 font-mono tabular-nums text-[10px] sm:text-[11px]">
             <span className="text-text-secondary">
               O <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.open, pricePrecision)}</span>
             </span>
@@ -1424,7 +1576,7 @@ export const Chart: React.FC = () => {
             <span className="text-text-secondary">
               C <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.close, pricePrecision)}</span>
             </span>
-            <span className={isBullLegend ? 'text-bull' : 'text-bear'}>
+            <span className={`${isBullLegend ? 'text-bull' : 'text-bear'} hidden sm:inline`}>
               {ohlcChange >= 0 ? '+' : ''}
               {formatPrice(ohlcChange, pricePrecision)} ({ohlcPct.toFixed(2)}%)
             </span>

@@ -18,6 +18,7 @@ import {
   Shuffle,
   ChevronDown,
   Plus,
+  MoreHorizontal,
 } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { IndicatorModal } from './IndicatorModal';
@@ -49,8 +50,14 @@ export const TopBar: React.FC = () => {
   const [isIndicatorsOpen, setIsIndicatorsOpen] = useState(false);
   const [isQuickTradeOpen, setIsQuickTradeOpen] = useState(false);
   const [isSymbolMenuOpen, setIsSymbolMenuOpen] = useState(false);
+  const [isTfMenuOpen, setIsTfMenuOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+
   const symbolMenuRef = useRef<HTMLDivElement>(null);
+  const tfMenuRef = useRef<HTMLDivElement>(null);
   const quickTradeRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const mobileFileInputRef = useRef<HTMLInputElement>(null);
 
   const activeDataset = datasets.find((d) => d.id === activeDatasetId);
   const currentCandle = candles[currentIndex];
@@ -81,8 +88,14 @@ export const TopBar: React.FC = () => {
       if (symbolMenuRef.current && !symbolMenuRef.current.contains(target)) {
         setIsSymbolMenuOpen(false);
       }
+      if (tfMenuRef.current && !tfMenuRef.current.contains(target)) {
+        setIsTfMenuOpen(false);
+      }
       if (quickTradeRef.current && !quickTradeRef.current.contains(target)) {
         setIsQuickTradeOpen(false);
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setIsMoreMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -146,13 +159,13 @@ export const TopBar: React.FC = () => {
   };
 
   return (
-    <header className="h-[40px] border-b border-border bg-bg-primary flex items-center px-2.5 justify-between select-none relative z-[60] shrink-0">
+    <header className="h-[44px] md:h-[40px] border-b border-border bg-bg-primary flex items-center px-2 md:px-2.5 justify-between select-none relative z-[70] shrink-0">
       {/* Left & Center Toolbar */}
       <div className="flex items-center gap-1 min-w-0">
         {/* Brand */}
         <button
           onClick={() => setIsDatasetModalOpen(true)}
-          className="flex items-center gap-2 mr-2 px-1.5 py-1 rounded hover:bg-bg-elevated transition-colors whitespace-nowrap shrink-0"
+          className="flex items-center gap-2 mr-0.5 md:mr-2 px-1 py-1 rounded hover:bg-bg-elevated transition-colors whitespace-nowrap shrink-0"
           title="Quản lý dữ liệu CSV"
         >
           <span className="w-6 h-6 bg-accent rounded-md flex items-center justify-center text-white font-bold text-[10px] tracking-tight">
@@ -167,13 +180,13 @@ export const TopBar: React.FC = () => {
         <div className="relative shrink-0" ref={symbolMenuRef}>
           <button
             onClick={() => setIsSymbolMenuOpen((prev) => !prev)}
-            className="flex items-center h-7 px-2 hover:bg-bg-elevated rounded-md gap-1.5 transition-colors whitespace-nowrap"
+            className="flex items-center h-8 md:h-7 px-1.5 md:px-2 hover:bg-bg-elevated rounded-md gap-1 md:gap-1.5 transition-colors whitespace-nowrap"
             title="Chọn cặp tiền hoặc nạp file CSV"
           >
-            <span className="text-xs font-bold text-text-primary font-mono">
-              {activeDataset?.symbol || 'Chọn CSV'}
+            <span className="text-xs font-bold text-text-primary font-mono max-w-[78px] md:max-w-none truncate">
+              {activeDataset?.symbol || 'CSV'}
             </span>
-            <ChevronDown size={12} className="text-text-secondary" />
+            <ChevronDown size={12} className="text-text-secondary shrink-0" />
           </button>
 
           {isSymbolMenuOpen && (
@@ -195,7 +208,7 @@ export const TopBar: React.FC = () => {
                         selectDataset(ds.id);
                         setIsSymbolMenuOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-left text-xs transition-colors ${
+                      className={`w-full flex items-center justify-between px-2.5 py-2 md:py-1.5 rounded-md text-left text-xs transition-colors ${
                         ds.id === activeDatasetId
                           ? 'bg-accent text-white font-semibold'
                           : 'text-text-primary hover:bg-bg-elevated'
@@ -217,7 +230,7 @@ export const TopBar: React.FC = () => {
                   setIsSymbolMenuOpen(false);
                   setIsDatasetModalOpen(true);
                 }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
+                className="w-full flex items-center gap-2 px-2.5 py-2 md:py-1.5 rounded-md text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
               >
                 <Plus size={13} />
                 <span>Nạp file CSV / Quản lý</span>
@@ -226,10 +239,45 @@ export const TopBar: React.FC = () => {
           )}
         </div>
 
-        <div className="h-4 w-px bg-border mx-1 shrink-0" />
+        <div className="h-4 w-px bg-border mx-0.5 md:mx-1 shrink-0" />
 
-        {/* Timeframe selector */}
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* Mobile Timeframe Dropdown */}
+        <div className="relative md:hidden shrink-0" ref={tfMenuRef}>
+          <button
+            onClick={() => setIsTfMenuOpen((v) => !v)}
+            className="flex items-center h-8 px-2 bg-accent/12 text-accent rounded-md text-xs font-semibold gap-1"
+            title="Chọn khung thời gian"
+          >
+            <span>{timeframe}</span>
+            <ChevronDown size={12} />
+          </button>
+
+          {isTfMenuOpen && (
+            <div className="absolute top-full left-0 mt-1.5 w-52 bg-bg-secondary border border-border rounded-lg shadow-xl z-[150] p-2">
+              <div className="grid grid-cols-4 gap-1.5">
+                {TIMEFRAMES.map((tf) => (
+                  <button
+                    key={tf}
+                    onClick={() => {
+                      setTimeframe(tf);
+                      setIsTfMenuOpen(false);
+                    }}
+                    className={`h-9 rounded-md text-xs font-semibold transition-colors ${
+                      timeframe === tf
+                        ? 'bg-accent text-white'
+                        : 'bg-bg-primary text-text-primary border border-border'
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Timeframe Strip */}
+        <div className="hidden md:flex items-center gap-0.5 shrink-0">
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf}
@@ -245,24 +293,24 @@ export const TopBar: React.FC = () => {
           ))}
         </div>
 
-        <div className="h-4 w-px bg-border mx-1 shrink-0" />
+        <div className="h-4 w-px bg-border mx-0.5 md:mx-1 hidden md:block shrink-0" />
 
-        {/* Random Drill Button */}
+        {/* Random Drill Button (desktop) */}
         <button
           onClick={() => startRandomDrill()}
-          className="h-7 px-2.5 bg-accent/10 hover:bg-accent/20 text-accent rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+          className="hidden md:flex h-7 px-2.5 bg-accent/10 hover:bg-accent/20 text-accent rounded-md text-[11px] font-semibold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           title="Tạo bài tập ngẫu nhiên ~200 nến H1 [Phím R]"
         >
           <Shuffle size={13} />
-          <span className="hidden md:inline">Bài tập ngẫu nhiên</span>
+          <span className="hidden lg:inline">Bài tập ngẫu nhiên</span>
         </button>
 
-        <div className="h-4 w-px bg-border mx-1 hidden sm:block shrink-0" />
+        <div className="h-4 w-px bg-border mx-1 hidden md:block shrink-0" />
 
-        {/* Indicators */}
+        {/* Indicators (desktop) */}
         <button
           onClick={() => setIsIndicatorsOpen(true)}
-          className={`h-7 px-2 text-[11px] font-medium gap-1.5 rounded-md transition-colors flex items-center whitespace-nowrap shrink-0 ${
+          className={`hidden md:flex h-7 px-2 text-[11px] font-medium gap-1.5 rounded-md transition-colors items-center whitespace-nowrap shrink-0 ${
             showEMA
               ? 'bg-accent/10 text-accent'
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
@@ -272,15 +320,18 @@ export const TopBar: React.FC = () => {
           <Layers size={14} />
           <span className="hidden lg:inline">Chỉ báo</span>
         </button>
+      </div>
 
-        {/* Quick Trade Popover anchored cleanly */}
+      {/* Right Controls */}
+      <div className="flex items-center gap-1 shrink-0">
+        {/* Quick Trade (always visible — centered sheet on mobile) */}
         <div className="relative shrink-0" ref={quickTradeRef}>
           <button
             onClick={handleQuickTradeClick}
-            className={`h-7 px-2 text-[11px] font-medium gap-1.5 rounded-md transition-colors flex items-center whitespace-nowrap ${
+            className={`h-8 md:h-7 px-2 text-[11px] font-semibold gap-1 rounded-md transition-colors flex items-center whitespace-nowrap ${
               isQuickTradeOpen
-                ? 'bg-accent/15 text-accent'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+                ? 'bg-accent text-white'
+                : 'bg-accent/10 md:bg-transparent text-accent md:text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
             }`}
             title="Vào lệnh nhanh (Market / Limit)"
           >
@@ -289,14 +340,14 @@ export const TopBar: React.FC = () => {
           </button>
 
           {isQuickTradeOpen && (
-            <div className="absolute top-full left-0 mt-1.5 w-64 bg-bg-secondary border border-border rounded-lg shadow-2xl z-[150] p-4 flex flex-col gap-3">
+            <div className="fixed md:absolute top-14 md:top-full left-1/2 md:left-auto right-auto md:right-0 -translate-x-1/2 md:translate-x-0 mt-0 md:mt-1.5 w-[min(92vw,288px)] md:w-64 bg-bg-secondary border border-border rounded-xl md:rounded-lg shadow-2xl z-[160] p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-text-primary">
                   Đặt lệnh nhanh · {activeDataset?.symbol || 'CSV'}
                 </span>
                 <button
                   onClick={() => setIsQuickTradeOpen(false)}
-                  className="text-text-secondary hover:text-text-primary"
+                  className="text-text-secondary hover:text-text-primary p-1"
                 >
                   <X size={15} />
                 </button>
@@ -306,7 +357,7 @@ export const TopBar: React.FC = () => {
               <div className="grid grid-cols-2 gap-1 p-0.5 bg-bg-primary rounded-md border border-border">
                 <button
                   onClick={() => setOrderMode('MARKET')}
-                  className={`py-1 text-[11px] font-medium rounded transition-colors ${
+                  className={`py-1.5 md:py-1 text-[11px] font-medium rounded transition-colors ${
                     orderMode === 'MARKET'
                       ? 'bg-bg-elevated text-text-primary font-semibold'
                       : 'text-text-secondary hover:text-text-primary'
@@ -316,7 +367,7 @@ export const TopBar: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setOrderMode('LIMIT')}
-                  className={`py-1 text-[11px] font-medium rounded transition-colors ${
+                  className={`py-1.5 md:py-1 text-[11px] font-medium rounded transition-colors ${
                     orderMode === 'LIMIT'
                       ? 'bg-bg-elevated text-text-primary font-semibold'
                       : 'text-text-secondary hover:text-text-primary'
@@ -326,7 +377,7 @@ export const TopBar: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex flex-col gap-2 text-[11px]">
+              <div className="flex flex-col gap-2 text-xs md:text-[11px]">
                 <label className="flex items-center justify-between gap-2">
                   <span className="text-text-secondary">Rủi ro ($)</span>
                   <input
@@ -336,7 +387,7 @@ export const TopBar: React.FC = () => {
                     onChange={(e) =>
                       setQuickTradeData((prev) => ({ ...prev, risk: Number(e.target.value) }))
                     }
-                    className="bg-bg-primary border border-border rounded px-2 py-1 text-[11px] w-28 outline-none text-text-primary font-mono tabular-nums focus:border-accent"
+                    className="bg-bg-primary border border-border rounded px-2 py-1.5 md:py-1 text-base md:text-[11px] w-32 md:w-28 outline-none text-text-primary font-mono tabular-nums focus:border-accent"
                   />
                 </label>
 
@@ -350,7 +401,7 @@ export const TopBar: React.FC = () => {
                     onChange={(e) =>
                       setQuickTradeData((prev) => ({ ...prev, entry: Number(e.target.value) }))
                     }
-                    className="bg-bg-primary border border-border rounded px-2 py-1 text-[11px] w-28 outline-none text-text-primary font-mono tabular-nums focus:border-accent disabled:opacity-60"
+                    className="bg-bg-primary border border-border rounded px-2 py-1.5 md:py-1 text-base md:text-[11px] w-32 md:w-28 outline-none text-text-primary font-mono tabular-nums focus:border-accent disabled:opacity-60"
                   />
                 </label>
 
@@ -364,7 +415,7 @@ export const TopBar: React.FC = () => {
                     onChange={(e) =>
                       setQuickTradeData((prev) => ({ ...prev, sl: e.target.value }))
                     }
-                    className="bg-bg-primary border border-border rounded px-2 py-1 text-[11px] w-28 outline-none text-bear font-mono tabular-nums focus:border-bear"
+                    className="bg-bg-primary border border-border rounded px-2 py-1.5 md:py-1 text-base md:text-[11px] w-32 md:w-28 outline-none text-bear font-mono tabular-nums focus:border-bear"
                   />
                 </label>
 
@@ -378,7 +429,7 @@ export const TopBar: React.FC = () => {
                     onChange={(e) =>
                       setQuickTradeData((prev) => ({ ...prev, tp: e.target.value }))
                     }
-                    className="bg-bg-primary border border-border rounded px-2 py-1 text-[11px] w-28 outline-none text-bull font-mono tabular-nums focus:border-bull"
+                    className="bg-bg-primary border border-border rounded px-2 py-1.5 md:py-1 text-base md:text-[11px] w-32 md:w-28 outline-none text-bull font-mono tabular-nums focus:border-bull"
                   />
                 </label>
               </div>
@@ -386,13 +437,13 @@ export const TopBar: React.FC = () => {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={() => handleQuickTrade('BUY')}
-                  className="bg-bull hover:opacity-90 text-white font-semibold py-2 rounded-md text-xs transition-opacity"
+                  className="bg-bull hover:opacity-90 text-white font-semibold py-2.5 md:py-2 rounded-md text-xs transition-opacity"
                 >
                   Buy
                 </button>
                 <button
                   onClick={() => handleQuickTrade('SELL')}
-                  className="bg-bear hover:opacity-90 text-white font-semibold py-2 rounded-md text-xs transition-opacity"
+                  className="bg-bear hover:opacity-90 text-white font-semibold py-2.5 md:py-2 rounded-md text-xs transition-opacity"
                 >
                   Sell
                 </button>
@@ -400,12 +451,19 @@ export const TopBar: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
 
-      {/* Right Controls */}
-      <div className="flex items-center gap-1 shrink-0">
+        {/* Mobile Shuffle */}
+        <button
+          onClick={() => startRandomDrill()}
+          className="md:hidden tv-button h-8 w-8 text-accent"
+          title="Bài tập ngẫu nhiên"
+        >
+          <Shuffle size={15} />
+        </button>
+
+        {/* Desktop controls */}
         <label
-          className="tv-button h-7 px-2 text-[11px] font-medium gap-1.5 cursor-pointer whitespace-nowrap"
+          className="hidden md:flex tv-button h-7 px-2 text-[11px] font-medium gap-1.5 cursor-pointer whitespace-nowrap"
           title="Nạp nhiều file CSV cùng lúc"
         >
           <Upload size={14} />
@@ -415,7 +473,7 @@ export const TopBar: React.FC = () => {
 
         <button
           onClick={() => setIsDatasetModalOpen(true)}
-          className="tv-button h-7 px-2 text-[11px] font-medium gap-1.5 whitespace-nowrap"
+          className="hidden md:flex tv-button h-7 px-2 text-[11px] font-medium gap-1.5 whitespace-nowrap"
           title="Quản lý danh sách file CSV"
         >
           <Database size={14} />
@@ -424,7 +482,7 @@ export const TopBar: React.FC = () => {
 
         <button
           onClick={() => window.dispatchEvent(new CustomEvent('trigger-screenshot'))}
-          className="tv-button h-7 w-7"
+          className="hidden md:flex tv-button h-7 w-7"
           title="Chụp ảnh biểu đồ (PNG)"
         >
           <Camera size={14} />
@@ -432,7 +490,7 @@ export const TopBar: React.FC = () => {
 
         <button
           onClick={() => setIsSettingsOpen(true)}
-          className="tv-button h-7 w-7"
+          className="hidden md:flex tv-button h-7 w-7"
           title="Cài đặt màu sắc biểu đồ"
         >
           <Settings size={14} />
@@ -440,13 +498,88 @@ export const TopBar: React.FC = () => {
 
         <button
           onClick={toggleTheme}
-          className="tv-button h-7 w-7"
+          className="tv-button h-8 w-8 md:h-7 md:w-7"
           title={isDarkMode ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
         >
-          {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
+          {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
         </button>
 
-        <div className="h-4 w-px bg-border mx-0.5" />
+        {/* Mobile More Menu */}
+        <div className="relative md:hidden" ref={moreMenuRef}>
+          <button
+            onClick={() => setIsMoreMenuOpen((v) => !v)}
+            className="tv-button h-8 w-8"
+            aria-label="Thêm tùy chọn"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+
+          <input
+            ref={mobileFileInputRef}
+            type="file"
+            multiple
+            accept=".csv,.txt"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
+
+          {isMoreMenuOpen && (
+            <div className="absolute top-full right-0 mt-1.5 w-52 bg-bg-secondary border border-border rounded-lg shadow-2xl z-[160] py-1 text-xs">
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  mobileFileInputRef.current?.click();
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Upload size={14} className="text-accent" />
+                <span>Nạp file CSV</span>
+              </button>
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsDatasetModalOpen(true);
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Database size={14} />
+                <span>Quản lý CSV ({datasets.length})</span>
+              </button>
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsIndicatorsOpen(true);
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Layers size={14} className={showEMA ? 'text-accent' : ''} />
+                <span>Chỉ báo (EMA 20)</span>
+              </button>
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent('trigger-screenshot'));
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Camera size={14} />
+                <span>Chụp ảnh biểu đồ</span>
+              </button>
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsSettingsOpen(true);
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Settings size={14} />
+                <span>Cài đặt màu sắc</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="h-4 w-px bg-border mx-0.5 hidden md:block" />
 
         <span
           className={`text-[11px] font-medium px-1.5 whitespace-nowrap hidden sm:inline ${

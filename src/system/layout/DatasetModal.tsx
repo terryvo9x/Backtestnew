@@ -94,7 +94,7 @@ export const DatasetModal: React.FC = () => {
       onClick={() => setIsDatasetModalOpen(false)}
     >
       <div
-        className="w-full max-w-2xl bg-bg-secondary border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-2xl bg-bg-secondary border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
         onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => {
           e.preventDefault();

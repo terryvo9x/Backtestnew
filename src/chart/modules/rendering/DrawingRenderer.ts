@@ -1,18 +1,15 @@
 import { Drawing, ChartTheme } from '../../../system/store/chartStore';
 import { ScaleManager } from '../interaction/state/ScaleManager';
 import { Candle, formatPrice } from '../../../data/timeframeUtils';
-import { HitTestEngine } from '../interaction/HitTestEngine';
+import {
+  HitTestEngine,
+  DEFAULT_FIB_LEVELS,
+  MIN_FIB_WIDTH,
+  getFibLevels,
+} from '../interaction/HitTestEngine';
 import { TimeScaleConverter } from '../interaction/state/TimeScaleConverter';
 
-export const DEFAULT_FIB_LEVELS = [
-  { level: 0, color: '#787b86', enabled: true },
-  { level: 0.236, color: '#f23645', enabled: true },
-  { level: 0.382, color: '#ff9800', enabled: true },
-  { level: 0.5, color: '#089981', enabled: true },
-  { level: 0.618, color: '#2962ff', enabled: true },
-  { level: 0.786, color: '#9c27b0', enabled: true },
-  { level: 1, color: '#787b86', enabled: true },
-];
+export { DEFAULT_FIB_LEVELS };
 
 function hexToRgba(hex: string, alpha: number): string {
   if (!hex.startsWith('#')) return hex;
@@ -147,7 +144,7 @@ export class DrawingRenderer {
     if (drawing.type === 'fibonacci' && p2 && p2.price !== undefined) {
       const x2 = this.getXFromPoint(p2, scale, candles, timeframe);
       if (x2 === undefined) return;
-      this.drawFibonacci(ctx, drawing, x1, x2, p1.price, p2.price, scale);
+      this.drawFibonacci(ctx, drawing, x1, x2, p1.price, p2.price, scale, theme);
       return;
     }
 
@@ -168,60 +165,79 @@ export class DrawingRenderer {
     x2: number,
     price1: number,
     price2: number,
-    scale: ScaleManager
+    scale: ScaleManager,
+    theme: ChartTheme
   ) {
-    const levels: { level: number; color: string; enabled: boolean }[] =
-      drawing.settings?.levels?.length > 0 ? drawing.settings.levels : DEFAULT_FIB_LEVELS;
     const minX = Math.min(x1, x2);
     const maxX = Math.max(x1, x2);
-    const width = Math.max(40, maxX - minX);
+    const extendRight = Boolean(drawing.settings?.extendRight);
+    const rightX = extendRight
+      ? Math.max(scale.chartWidth, maxX)
+      : Math.max(maxX, minX + MIN_FIB_WIDTH);
+    const width = rightX - minX;
     const diff = price2 - price1;
+    const zoneAlpha = drawing.opacity !== undefined ? Math.min(0.35, drawing.opacity * 0.4) : 0.065;
+
+    // Sort enabled levels ascending so shaded zones never invert or overlap
+    const enabledLevels = getFibLevels(drawing)
+      .filter((l) => l.enabled)
+      .sort((a, b) => a.level - b.level);
+
+    ctx.save();
 
     // Anchor trend diagonal (dashed)
     const y1 = scale.getY(price1);
     const y2 = scale.getY(price2);
-    ctx.save();
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = '#787b86';
+    ctx.strokeStyle = drawing.color || '#787b86';
+    ctx.globalAlpha = 0.7;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
-    const enabledLevels = levels.filter((l) => l.enabled);
-
-    // Subtle shaded zones between consecutive levels
+    // Subtle shaded zones between consecutive sorted levels
     for (let i = 0; i < enabledLevels.length - 1; i++) {
       const cur = enabledLevels[i];
       const next = enabledLevels[i + 1];
       const curY = scale.getY(price2 - diff * cur.level);
       const nextY = scale.getY(price2 - diff * next.level);
-      ctx.fillStyle = hexToRgba(next.color || '#2962ff', 0.06);
+      ctx.fillStyle = hexToRgba(next.color || '#2962ff', zoneAlpha);
       ctx.fillRect(minX, Math.min(curY, nextY), width, Math.abs(nextY - curY));
     }
 
     ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
+    ctx.textBaseline = 'middle';
+
+    const labelBg = hexToRgba(theme.backgroundColor, 0.82);
 
     enabledLevels.forEach((lvl) => {
       const price = price2 - diff * lvl.level;
       const y = Math.round(scale.getY(price)) + 0.5;
-      ctx.strokeStyle = lvl.color || drawing.color || '#787b86';
-      ctx.lineWidth = drawing.lineWidth || 1;
+      const lineColor = lvl.color || drawing.color || '#787b86';
+      const isGolden = Math.abs(lvl.level - 0.618) < 0.001 || Math.abs(lvl.level - 0.5) < 0.001;
+
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = isGolden ? Math.max(1.5, drawing.lineWidth || 1) : drawing.lineWidth || 1;
       ctx.beginPath();
       ctx.moveTo(minX, y);
-      ctx.lineTo(minX + width, y);
+      ctx.lineTo(rightX, y);
       ctx.stroke();
 
-      ctx.fillStyle = lvl.color || drawing.color || '#787b86';
-      ctx.fillText(
-        `${lvl.level} (${formatPrice(price, scale.precision)})`,
-        minX + 4,
-        y - 2
-      );
+      // Readable label with subtle backdrop so candles never obscure the price
+      const text = `${lvl.level} (${formatPrice(price, scale.precision)})`;
+      const tw = ctx.measureText(text).width + 6;
+      const labelX = Math.max(2, Math.min(scale.chartWidth - tw - 4, minX + 4));
+      const labelY = y - 9;
+
+      ctx.fillStyle = labelBg;
+      ctx.fillRect(labelX - 2, labelY - 6, tw, 12);
+      ctx.fillStyle = lineColor;
+      ctx.fillText(text, labelX + 1, labelY);
     });
 
     ctx.restore();

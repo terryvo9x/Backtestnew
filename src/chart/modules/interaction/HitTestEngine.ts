@@ -3,6 +3,32 @@ import { ScaleManager } from './state/ScaleManager';
 import { Candle } from '../../../data/timeframeUtils';
 import { TimeScaleConverter } from './state/TimeScaleConverter';
 
+export interface FibLevel {
+  level: number;
+  color: string;
+  enabled: boolean;
+}
+
+export const MIN_FIB_WIDTH = 60;
+
+export const DEFAULT_FIB_LEVELS: FibLevel[] = [
+  { level: -0.272, color: '#00bcd4', enabled: false },
+  { level: 0, color: '#787b86', enabled: true },
+  { level: 0.236, color: '#f23645', enabled: true },
+  { level: 0.382, color: '#ff9800', enabled: true },
+  { level: 0.5, color: '#089981', enabled: true },
+  { level: 0.618, color: '#2962ff', enabled: true },
+  { level: 0.786, color: '#9c27b0', enabled: true },
+  { level: 1, color: '#787b86', enabled: true },
+  { level: 1.272, color: '#009688', enabled: false },
+  { level: 1.618, color: '#e91e63', enabled: false },
+];
+
+export function getFibLevels(drawing: Drawing): FibLevel[] {
+  const custom = drawing.settings?.levels;
+  return Array.isArray(custom) && custom.length > 0 ? custom : DEFAULT_FIB_LEVELS;
+}
+
 export interface HitResult {
   drawingId: string;
   type: 'body' | 'point' | 'handle';
@@ -47,13 +73,17 @@ export class HitTestEngine {
     candles: Candle[],
     timeframe: string,
     ctx: CanvasRenderingContext2D,
-    selectedId: string | null
+    selectedId: string | null,
+    tolerance: number = 10
   ): HitResult | null {
+    const handleTol = tolerance + 2;
+    const bodyPad = Math.max(6, Math.floor(tolerance * 0.7));
+
     // 1. Test handles of selected drawing first
     if (selectedId) {
       const selected = drawings.find((d) => d.id === selectedId);
       if (selected) {
-        const handle = this.testHandles(x, y, selected, scale, candles, timeframe, ctx);
+        const handle = this.testHandles(x, y, selected, scale, candles, timeframe, ctx, handleTol);
         if (handle) return handle;
       }
     }
@@ -67,7 +97,7 @@ export class HitTestEngine {
         const px = this.getXFromPoint(p, scale, candles, timeframe);
         if (px === undefined || p.price === undefined) continue;
         const py = scale.getY(p.price);
-        if (Math.abs(x - px) < 10 && Math.abs(y - py) < 10) {
+        if (Math.abs(x - px) < tolerance && Math.abs(y - py) < tolerance) {
           return { drawingId: drawing.id, type: 'point', pointIndex: i };
         }
       }
@@ -76,7 +106,7 @@ export class HitTestEngine {
     // 3. Test bodies from top-most drawing downward
     for (let dIdx = drawings.length - 1; dIdx >= 0; dIdx--) {
       const drawing = drawings[dIdx];
-      if (this.testBody(x, y, drawing, scale, candles, timeframe, ctx)) {
+      if (this.testBody(x, y, drawing, scale, candles, timeframe, ctx, bodyPad)) {
         return { drawingId: drawing.id, type: 'body' };
       }
     }
@@ -91,7 +121,8 @@ export class HitTestEngine {
     scale: ScaleManager,
     candles: Candle[],
     timeframe: string,
-    ctx: CanvasRenderingContext2D
+    ctx: CanvasRenderingContext2D,
+    handleTol: number
   ): HitResult | null {
     if (drawing.type === 'rectangle') {
       const p1 = drawing.points[0];
@@ -112,7 +143,7 @@ export class HitTestEngine {
       ];
 
       for (const h of handles) {
-        if (Math.abs(x - h.x) < 12 && Math.abs(y - h.y) < 12) {
+        if (Math.abs(x - h.x) < handleTol && Math.abs(y - h.y) < handleTol) {
           return { drawingId: drawing.id, type: 'handle', handleType: h.type };
         }
       }
@@ -127,7 +158,7 @@ export class HitTestEngine {
         const x1 = this.getXFromPoint(p1, scale, candles, timeframe);
         if (x1 !== undefined) {
           const y1 = scale.getY(p1.price!);
-          if (Math.abs(x - x1) < 12 && Math.abs(y - y1) < 12) {
+          if (Math.abs(x - x1) < handleTol && Math.abs(y - y1) < handleTol) {
             return { drawingId: drawing.id, type: 'handle', handleType: 'target' };
           }
         }
@@ -141,7 +172,7 @@ export class HitTestEngine {
       ];
 
       for (const h of handles) {
-        if (Math.abs(x - h.x) < 12 && Math.abs(y - h.y) < 12) {
+        if (Math.abs(x - h.x) < handleTol && Math.abs(y - h.y) < handleTol) {
           return { drawingId: drawing.id, type: 'handle', handleType: h.type };
         }
       }
@@ -166,7 +197,7 @@ export class HitTestEngine {
       ];
 
       for (const h of handles) {
-        if (Math.abs(x - h.x) < 12 && Math.abs(y - h.y) < 12) {
+        if (Math.abs(x - h.x) < handleTol && Math.abs(y - h.y) < handleTol) {
           return { drawingId: drawing.id, type: 'handle', handleType: h.type };
         }
       }
@@ -182,14 +213,14 @@ export class HitTestEngine {
     scale: ScaleManager,
     candles: Candle[],
     timeframe: string,
-    ctx: CanvasRenderingContext2D
+    ctx: CanvasRenderingContext2D,
+    padding: number
   ): boolean {
     const p1 = drawing.points[0];
     const p2 = drawing.points[1];
     if (!p1 || p1.price === undefined) return false;
 
     const y1 = scale.getY(p1.price);
-    const padding = 6;
 
     if (drawing.type === 'hline') {
       return Math.abs(y - y1) < 5 + padding;
@@ -211,12 +242,42 @@ export class HitTestEngine {
       return this.distToSegment({ x, y }, { x: x1, y: y1 }, { x: x2, y: y2 }) < 5 + padding;
     }
 
-    if (drawing.type === 'rectangle' || drawing.type === 'fibonacci') {
+    if (drawing.type === 'rectangle') {
       const minX = Math.min(x1, x2) - padding;
       const maxX = Math.max(x1, x2) + padding;
       const minY = Math.min(y1, y2) - padding;
       const maxY = Math.max(y1, y2) + padding;
       return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    }
+
+    if (drawing.type === 'fibonacci' && p2 && p2.price !== undefined) {
+      const rawMinX = Math.min(x1, x2);
+      const rawMaxX = Math.max(x1, x2);
+      const extendRight = Boolean(drawing.settings?.extendRight);
+      const fibRight = extendRight
+        ? Math.max(scale.chartWidth, rawMaxX)
+        : Math.max(rawMaxX, rawMinX + MIN_FIB_WIDTH);
+      const diff = p2.price - p1.price;
+      const enabledLevels = getFibLevels(drawing).filter((l) => l.enabled);
+
+      // Compute exact vertical bounds covering all enabled levels (including extensions)
+      let minY = Math.min(y1, y2);
+      let maxY = Math.max(y1, y2);
+      for (const lvl of enabledLevels) {
+        const ly = scale.getY(p2.price - diff * lvl.level);
+        if (ly < minY) minY = ly;
+        if (ly > maxY) maxY = ly;
+      }
+
+      if (x < rawMinX - padding || x > fibRight + padding || y < minY - padding || y > maxY + padding) {
+        return false;
+      }
+
+      // Hit diagonal anchor or any visible horizontal level line or shaded body
+      if (this.distToSegment({ x, y }, { x: x1, y: y1 }, { x: x2, y: y2 }) < 5 + padding) {
+        return true;
+      }
+      return true;
     }
 
     if (drawing.type === 'text' || drawing.type === 'callout') {

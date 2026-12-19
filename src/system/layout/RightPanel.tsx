@@ -30,7 +30,7 @@ export const RightPanel: React.FC = () => {
   const pnlPercent = balance > 0 ? (pnl / balance) * 100 : 0;
 
   return (
-    <aside className="w-full h-full bg-bg-primary flex flex-col select-none border-l border-border">
+    <aside className="w-full h-full bg-bg-primary flex flex-col select-none md:border-l border-border">
       {/* Tabs */}
       <div className="flex border-b border-border shrink-0">
         <button

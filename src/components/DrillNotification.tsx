@@ -20,8 +20,8 @@ export const DrillNotification: React.FC = () => {
   if (!visible || !lastDrillInfo) return null;
 
   return (
-    <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[120] pointer-events-auto">
-      <div className="bg-bg-elevated border border-border shadow-xl rounded-lg px-3.5 py-2.5 flex items-center gap-3 max-w-lg text-text-primary">
+    <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[120] pointer-events-auto w-[calc(100%-16px)] max-w-md">
+      <div className="bg-bg-elevated border border-border shadow-xl rounded-lg px-3 py-2 flex items-center gap-2.5 text-text-primary">
         <div className="w-7 h-7 rounded-md bg-accent/12 text-accent flex items-center justify-center shrink-0">
           <Sparkles size={14} />
         </div>
