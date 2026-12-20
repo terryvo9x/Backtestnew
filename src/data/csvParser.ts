@@ -7,32 +7,78 @@ export interface ParseResult {
   detectedTimeframe: string;
 }
 
+function splitCSVLine(line: string, delimiter: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function cleanNumber(raw?: string): number {
+  if (!raw) return NaN;
+  const cleaned = raw.trim().replace(/^["']|["']$/g, '').replace(/,/g, '');
+  if (cleaned === '') return NaN;
+  return parseFloat(cleaned);
+}
+
 /**
  * Parse a date/time string strictly as UTC to match UTC timeframe buckets
  * and prevent local-timezone drift (e.g., UTC+7 shifting 4h/D/W candle closes).
  */
 function parseTimestampUTC(rawDate: string, rawTime?: string): number {
   const dateClean = rawDate.trim().replace(/^["']|["']$/g, '');
+  const timeClean = rawTime ? rawTime.trim().replace(/^["']|["']$/g, '') : '';
 
   // Numeric Unix timestamp (seconds or milliseconds)
-  if (!rawTime && /^\d{10,13}$/.test(dateClean)) {
+  if (!timeClean && /^\d{10,13}$/.test(dateClean)) {
     const num = Number(dateClean);
     return num < 10_000_000_000 ? num * 1000 : num;
   }
 
-  // Already includes explicit timezone offset or trailing Z
-  if (!rawTime && (/[zZ]$/.test(dateClean) || /[+-]\d{2}:?\d{2}$/.test(dateClean))) {
-    const ts = Date.parse(dateClean.replace(/\./g, '-'));
+  // Already includes explicit timezone offset or trailing Z (preserve fractional seconds!)
+  if (!timeClean && (/[zZ]$/.test(dateClean) || /[+-]\d{2}:?\d{2}$/.test(dateClean))) {
+    const dateDotsFixed = dateClean.replace(/^(\d{4})\.(\d{1,2})\.(\d{1,2})/, '$1-$2-$3');
+    const ts = Date.parse(dateDotsFixed);
     if (!isNaN(ts)) return ts;
   }
 
-  const combined = rawTime
-    ? `${dateClean} ${rawTime.trim().replace(/^["']|["']$/g, '')}`
-    : dateClean;
+  const combined = timeClean ? `${dateClean} ${timeClean}` : dateClean;
 
-  // Match YYYY.MM.DD / YYYY-MM-DD / YYYY/MM/DD with optional HH:MM(:SS)
+  // Match compact YYYYMMDD with optional HHMMSS / HHMM / HH:MM(:SS)
+  const compactMatch = combined.match(
+    /^(\d{4})(\d{2})(\d{2})(?:[T\s]+(?:(\d{2}):(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})(\d{2})?))?$/
+  );
+  if (compactMatch) {
+    const year = Number(compactMatch[1]);
+    const month = Number(compactMatch[2]) - 1;
+    const day = Number(compactMatch[3]);
+    const hour = Number(compactMatch[4] ?? compactMatch[7] ?? 0);
+    const min = Number(compactMatch[5] ?? compactMatch[8] ?? 0);
+    const sec = Number(compactMatch[6] ?? compactMatch[9] ?? 0);
+    return Date.UTC(year, month, day, hour, min, sec);
+  }
+
+  // Match YYYY.MM.DD / YYYY-MM-DD / YYYY/MM/DD with optional HH:MM(:SS(.ms))
   const ymdMatch = combined.match(
-    /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+    /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?/
   );
   if (ymdMatch) {
     const year = Number(ymdMatch[1]);
@@ -41,16 +87,39 @@ function parseTimestampUTC(rawDate: string, rawTime?: string): number {
     const hour = Number(ymdMatch[4] || 0);
     const min = Number(ymdMatch[5] || 0);
     const sec = Number(ymdMatch[6] || 0);
-    return Date.UTC(year, month, day, hour, min, sec);
+    const ms = Number((ymdMatch[7] || '0').padEnd(3, '0'));
+    return Date.UTC(year, month, day, hour, min, sec, ms);
   }
 
-  // Fallback to Date.parse with UTC suffix if no timezone present
-  const normalized = combined.replace(/\./g, '-').replace(' ', 'T');
+  // Match DD.MM.YYYY / DD/MM/YYYY / DD-MM-YYYY (Dukascopy, Investing.com, European MT4)
+  const dmyMatch = combined.match(
+    /^(\d{1,2})([.\-/])(\d{1,2})\2(\d{4})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?/
+  );
+  if (dmyMatch) {
+    const first = Number(dmyMatch[1]);
+    const sep = dmyMatch[2];
+    const second = Number(dmyMatch[3]);
+    const year = Number(dmyMatch[4]);
+    const hour = Number(dmyMatch[5] || 0);
+    const min = Number(dmyMatch[6] || 0);
+    const sec = Number(dmyMatch[7] || 0);
+    const ms = Number((dmyMatch[8] || '0').padEnd(3, '0'));
+    // Unambiguous MM/DD when second > 12; otherwise DD.MM.YYYY for dotted FX dates & default
+    const isMDY = sep !== '.' && first <= 12 && second > 12;
+    const day = isMDY ? second : first;
+    const month = (isMDY ? first : second) - 1;
+    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+      return Date.UTC(year, month, day, hour, min, sec, ms);
+    }
+  }
+
+  // Strict UTC fallback (never convert implicitly using browser local timezone)
+  const normalized = combined
+    .replace(/^(\d{4})\.(\d{1,2})\.(\d{1,2})/, '$1-$2-$3')
+    .replace(' ', 'T');
   const withZ = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(normalized) ? normalized : `${normalized}Z`;
   const parsed = Date.parse(withZ);
-  if (!isNaN(parsed)) return parsed;
-
-  return Date.parse(combined);
+  return !isNaN(parsed) ? parsed : NaN;
 }
 
 /**
@@ -71,9 +140,9 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
   else if (sampleLine.includes(';') && (sampleLine.match(/;/g)?.length ?? 0) >= 4) delimiter = ';';
 
   // Check header
-  const headerParts = lines[0]
-    .split(delimiter)
-    .map((p) => p.trim().toLowerCase().replace(/^["']|["']$/g, ''));
+  const headerParts = splitCSVLine(lines[0], delimiter).map((p) =>
+    p.toLowerCase().replace(/^["']|["']$/g, '')
+  );
   const hasHeader = headerParts.some(
     (p) => p.includes('date') || p.includes('time') || p.includes('open') || p.includes('close') || p.includes('<')
   );
@@ -90,12 +159,16 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
     const hasSeparateDate = headerParts.some((h) => h.replace(/[^a-z0-9]/g, '').includes('date'));
     headerParts.forEach((col, idx) => {
       const clean = col.replace(/[^a-z0-9]/g, '');
-      if (clean.includes('datetime') || clean === 'timestamp' || (clean === 'time' && !hasSeparateDate)) {
+      if (
+        clean.includes('datetime') ||
+        clean === 'timestamp' ||
+        (!hasSeparateDate && clean.includes('time'))
+      ) {
         if (dateIdx === -1) dateIdx = idx;
       } else if (clean.includes('date')) {
-        dateIdx = idx;
+        if (dateIdx === -1) dateIdx = idx;
       } else if (clean.includes('time')) {
-        timeIdx = idx;
+        if (timeIdx === -1) timeIdx = idx;
       } else if (clean === 'open' || clean === 'o') {
         openIdx = idx;
       } else if (clean === 'high' || clean === 'h') {
@@ -114,7 +187,7 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
   const parsedCandles: Candle[] = [];
 
   for (let i = dataStart; i < lines.length; i++) {
-    const rawParts = lines[i].split(delimiter);
+    const rawParts = splitCSVLine(lines[i], delimiter);
     if (rawParts.length < 5) continue;
 
     let timestamp = NaN;
@@ -125,11 +198,11 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
     let vol = 0;
 
     if (openIdx !== -1 && highIdx !== -1 && lowIdx !== -1 && closeIdx !== -1) {
-      open = parseFloat(rawParts[openIdx]);
-      high = parseFloat(rawParts[highIdx]);
-      low = parseFloat(rawParts[lowIdx]);
-      close = parseFloat(rawParts[closeIdx]);
-      if (volIdx !== -1 && rawParts[volIdx]) vol = parseFloat(rawParts[volIdx]) || 0;
+      open = cleanNumber(rawParts[openIdx]);
+      high = cleanNumber(rawParts[highIdx]);
+      low = cleanNumber(rawParts[lowIdx]);
+      close = cleanNumber(rawParts[closeIdx]);
+      if (volIdx !== -1 && rawParts[volIdx]) vol = cleanNumber(rawParts[volIdx]) || 0;
 
       if (timeIdx !== -1 && dateIdx !== -1) {
         timestamp = parseTimestampUTC(rawParts[dateIdx], rawParts[timeIdx]);
@@ -139,19 +212,19 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
     } else if (rawParts.length >= 6 && isLikelyTime(rawParts[1])) {
       // Standard MT4/MT5 without header: Date, Time, Open, High, Low, Close, Vol
       timestamp = parseTimestampUTC(rawParts[0], rawParts[1]);
-      open = parseFloat(rawParts[2]);
-      high = parseFloat(rawParts[3]);
-      low = parseFloat(rawParts[4]);
-      close = parseFloat(rawParts[5]);
-      vol = parseFloat(rawParts[6] || '0') || 0;
+      open = cleanNumber(rawParts[2]);
+      high = cleanNumber(rawParts[3]);
+      low = cleanNumber(rawParts[4]);
+      close = cleanNumber(rawParts[5]);
+      vol = cleanNumber(rawParts[6]) || 0;
     } else {
       // Fallback: Timestamp, Open, High, Low, Close, Vol
       timestamp = parseTimestampUTC(rawParts[0]);
-      open = parseFloat(rawParts[1]);
-      high = parseFloat(rawParts[2]);
-      low = parseFloat(rawParts[3]);
-      close = parseFloat(rawParts[4]);
-      vol = parseFloat(rawParts[5] || '0') || 0;
+      open = cleanNumber(rawParts[1]);
+      high = cleanNumber(rawParts[2]);
+      low = cleanNumber(rawParts[3]);
+      close = cleanNumber(rawParts[4]);
+      vol = cleanNumber(rawParts[5]) || 0;
     }
 
     if (
@@ -210,7 +283,8 @@ export function parseMarketCSV(csvContent: string, fallbackSymbol: string = 'CUS
 }
 
 function isLikelyTime(str: string): boolean {
-  return /^\d{1,2}:\d{2}(:\d{2})?$/.test(str.trim().replace(/^["']|["']$/g, ''));
+  const clean = str.trim().replace(/^["']|["']$/g, '');
+  return /^\d{1,2}:\d{2}(:\d{2})?$/.test(clean) || /^\d{4}(\d{2})?$/.test(clean);
 }
 
 function detectCandleMinutes(candles: Candle[]): number {
@@ -218,7 +292,8 @@ function detectCandleMinutes(candles: Candle[]): number {
   const deltas: number[] = [];
   for (let i = 1; i < Math.min(candles.length, 100); i++) {
     const diff = (candles[i].time - candles[i - 1].time) / (60 * 1000);
-    if (diff > 0 && diff <= 43200) {
+    // Include 31-day months (44640 mins)
+    if (diff > 0 && diff <= 46080) {
       deltas.push(Math.round(diff));
     }
   }

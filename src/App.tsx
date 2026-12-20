@@ -12,7 +12,7 @@ import { useChartStore } from './system/store/chartStore';
 import { useTradeStore } from './system/store/tradeStore';
 import { useThemeStore } from './system/store/themeStore';
 import { useDatasetStore } from './system/store/datasetStore';
-import { TIMEFRAMES, getStepCount } from './data/timeframeUtils';
+import { TIMEFRAMES } from './data/timeframeUtils';
 import {
   Check,
   AlertCircle,
@@ -39,7 +39,7 @@ function useIsMobile() {
 }
 
 export default function App() {
-  const { isPlaying, nextStep, speed, baseMinutes, candles } = useReplayStore();
+  const { isPlaying, nextTimeframeStep, speed, candles } = useReplayStore();
   const { timeframe, setTimeframe, toast, clearToast, activeTool, setActiveTool } = useChartStore();
   const { positions } = useTradeStore();
   const { isDarkMode } = useThemeStore();
@@ -78,18 +78,15 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast, clearToast]);
 
-  // Correct step count respecting CSV base resolution
-  const stepSize = getStepCount(timeframe, baseMinutes);
-
-  // Replay timer active ONLY while playing (zero idle rAF loop)
+  // Replay timer active ONLY while playing — steps cleanly candle-close to candle-close
   useEffect(() => {
     if (!isPlaying) return;
     const msPerStep = Math.max(33, Math.round(1000 / Math.max(1, speed * 0.65)));
     const timer = window.setInterval(() => {
-      nextStep(stepSize);
+      nextTimeframeStep(timeframe);
     }, msPerStep);
     return () => window.clearInterval(timer);
-  }, [isPlaying, nextStep, speed, stepSize]);
+  }, [isPlaying, nextTimeframeStep, speed, timeframe]);
 
   // Global hotkeys (ignore Ctrl/Meta/Alt combos so browser shortcuts keep working)
   useEffect(() => {
@@ -132,11 +129,11 @@ export default function App() {
           break;
         case 'ArrowRight':
           e.preventDefault();
-          replay.nextStep(stepSize);
+          replay.nextTimeframeStep(timeframe);
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          replay.prevStep(stepSize);
+          replay.prevTimeframeStep(timeframe);
           break;
         case 'KeyR':
           e.preventDefault();
@@ -163,7 +160,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stepSize, setActiveTool, setTimeframe]);
+  }, [timeframe, setActiveTool, setTimeframe]);
 
   return (
     <div className="flex flex-col h-[100dvh] bg-bg-primary text-text-primary overflow-hidden font-sans">

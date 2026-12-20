@@ -5,7 +5,12 @@ import { useTradeStore, OrderType } from '../system/store/tradeStore';
 import { useThemeStore } from '../system/store/themeStore';
 import { useDatasetStore } from '../system/store/datasetStore';
 import { dataManager } from '../data/DataManager';
-import { formatPrice, getPricePrecision } from '../data/timeframeUtils';
+import {
+  formatPrice,
+  getPricePrecision,
+  getFormingCandleInfo,
+  getTimeframeMinutes,
+} from '../data/timeframeUtils';
 import { DrawingSettings } from '../system/layout/DrawingSettings';
 import { Upload } from 'lucide-react';
 
@@ -79,6 +84,11 @@ export const Chart: React.FC = () => {
 
   const adjustedIndex = Math.max(0, visibleCandles.length - 1);
   const currentCandle = baseCandles[currentIndex];
+  const formingInfo = useMemo(
+    () => getFormingCandleInfo(baseCandles, currentIndex, timeframe, baseMinutes),
+    [baseCandles, currentIndex, timeframe, baseMinutes]
+  );
+  const isSubBaseTimeframe = getTimeframeMinutes(timeframe) < Math.max(1, baseMinutes);
 
   // Consistent decimal precision derived from active instrument price
   const pricePrecision = useMemo(() => {
@@ -149,13 +159,7 @@ export const Chart: React.FC = () => {
   const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
   const [hoveredDrawingId, setHoveredDrawingId] = useState<string | null>(null);
   const hoveredDrawingIdRef = useRef<string | null>(null);
-  const [legendCandle, setLegendCandle] = useState<{
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    time: number;
-  } | null>(null);
+  const [legendIndex, setLegendIndex] = useState<number | null>(null);
   const lastLegendIdxRef = useRef<number>(-1);
 
   const [showTradeConfirm, setShowTradeConfirm] = useState(false);
@@ -444,6 +448,12 @@ export const Chart: React.FC = () => {
     }
   }, [activeTool]);
 
+  // Clear hovered legend index when timeframe or replay position changes so stale OHLC never appears
+  useEffect(() => {
+    lastLegendIdxRef.current = -1;
+    setLegendIndex(null);
+  }, [timeframe, currentIndex, baseCandles]);
+
   // Composite real PNG screenshot across all 5 layers
   useEffect(() => {
     const handleReset = () => performReset();
@@ -610,7 +620,12 @@ export const Chart: React.FC = () => {
         if (visibleCandles.length > 0) {
           const lastCandle = visibleCandles[visibleCandles.length - 1];
           const py = scaleManager.getY(lastCandle.close);
-          const tagColor = lastCandle.close >= lastCandle.open ? theme.bullColor : theme.bearColor;
+          const tagColor =
+            lastCandle.close > lastCandle.open
+              ? theme.bullColor
+              : lastCandle.close < lastCandle.open
+                ? theme.bearColor
+                : '#787b86';
 
           if (py >= 0 && py <= chartHeight) {
             const lineY = Math.round(py) + 0.5;
@@ -817,7 +832,7 @@ export const Chart: React.FC = () => {
     const price = scaleManager.getPrice(y);
     const fractionalIdx = scaleManager.getFractionalIndex(x);
     const clickTime = TimeScaleConverter.getTimeFromIndex(fractionalIdx, visibleCandles, timeframe);
-    const index = Math.floor(fractionalIdx);
+    const index = Math.round(fractionalIdx);
 
     // Exact hit-test for active position lines and close (X) button using shared TradeRenderer layout
     const ctx = canvas.getContext('2d');
@@ -1034,7 +1049,7 @@ export const Chart: React.FC = () => {
     if (visibleCandles.length > 0 && x < chartWidth && y < chartHeight) {
       if (clampedIdx !== lastLegendIdxRef.current) {
         lastLegendIdxRef.current = clampedIdx;
-        setLegendCandle(visibleCandles[clampedIdx]);
+        setLegendIndex(clampedIdx);
       }
     }
 
@@ -1524,10 +1539,28 @@ export const Chart: React.FC = () => {
     return () => canvas.removeEventListener('wheel', handleWheelRaw);
   }, [dimensions.height, markDirty]);
 
-  const activeOHLC = legendCandle || visibleCandles[visibleCandles.length - 1];
+  const activeOHLCIndex =
+    legendIndex !== null && visibleCandles[legendIndex]
+      ? legendIndex
+      : visibleCandles.length - 1;
+  const activeOHLC = visibleCandles[activeOHLCIndex];
+  const isLatestBar = activeOHLCIndex === visibleCandles.length - 1;
   const ohlcChange = activeOHLC ? activeOHLC.close - activeOHLC.open : 0;
   const ohlcPct = activeOHLC && activeOHLC.open !== 0 ? (ohlcChange / activeOHLC.open) * 100 : 0;
-  const isBullLegend = ohlcChange >= 0;
+  const ohlcColorClass =
+    ohlcChange > 0 ? 'text-bull' : ohlcChange < 0 ? 'text-bear' : 'text-text-secondary';
+  const baseTfLabel =
+    baseMinutes < 60
+      ? `${baseMinutes}m`
+      : baseMinutes === 60
+        ? '1h'
+        : baseMinutes === 240
+          ? '4h'
+          : baseMinutes === 1440
+            ? 'D'
+            : baseMinutes >= 40000
+              ? 'M'
+              : 'W';
 
   return (
     <div ref={containerRef} className="w-full h-full relative bg-bg-primary overflow-hidden">
@@ -1546,7 +1579,7 @@ export const Chart: React.FC = () => {
         onMouseLeave={() => {
           mousePosRef.current = { x: -1, y: -1 };
           lastLegendIdxRef.current = -1;
-          setLegendCandle(null);
+          setLegendIndex(null);
           if (hoveredDrawingIdRef.current !== null) {
             hoveredDrawingIdRef.current = null;
             setHoveredDrawingId(null);
@@ -1555,7 +1588,7 @@ export const Chart: React.FC = () => {
         }}
       />
 
-      {/* TradingView-style clean top-left OHLC legend (compact on mobile) */}
+      {/* TradingView-style clean top-left OHLC legend with exact UTC time & forming status */}
       {visibleCandles.length > 0 && activeOHLC && (
         <div className="absolute top-2 left-2.5 sm:top-2.5 sm:left-3 z-10 pointer-events-none max-w-[calc(100%-78px)] flex flex-wrap items-center gap-x-1.5 sm:gap-x-2.5 gap-y-0.5 text-[10px] sm:text-[11px] select-none">
           <span className="font-semibold text-text-primary tracking-tight">
@@ -1563,24 +1596,50 @@ export const Chart: React.FC = () => {
           </span>
           <span className="text-text-secondary">·</span>
           <span className="font-medium text-text-secondary">{timeframe}</span>
+          {isSubBaseTimeframe && (
+            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+              (gốc {baseTfLabel})
+            </span>
+          )}
+          <span className="font-mono tabular-nums text-[10px] text-text-secondary hidden md:inline">
+            {formatCrosshairTime(activeOHLC.time)} UTC
+          </span>
           <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 font-mono tabular-nums text-[10px] sm:text-[11px]">
             <span className="text-text-secondary">
-              O <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.open, pricePrecision)}</span>
+              O <span className={ohlcColorClass}>{formatPrice(activeOHLC.open, pricePrecision)}</span>
             </span>
             <span className="text-text-secondary">
-              H <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.high, pricePrecision)}</span>
+              H <span className={ohlcColorClass}>{formatPrice(activeOHLC.high, pricePrecision)}</span>
             </span>
             <span className="text-text-secondary">
-              L <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.low, pricePrecision)}</span>
+              L <span className={ohlcColorClass}>{formatPrice(activeOHLC.low, pricePrecision)}</span>
             </span>
             <span className="text-text-secondary">
-              C <span className={isBullLegend ? 'text-bull' : 'text-bear'}>{formatPrice(activeOHLC.close, pricePrecision)}</span>
+              C <span className={ohlcColorClass}>{formatPrice(activeOHLC.close, pricePrecision)}</span>
             </span>
-            <span className={`${isBullLegend ? 'text-bull' : 'text-bear'} hidden sm:inline`}>
-              {ohlcChange >= 0 ? '+' : ''}
+            <span className={`${ohlcColorClass} hidden sm:inline`}>
+              {ohlcChange > 0 ? '+' : ''}
               {formatPrice(ohlcChange, pricePrecision)} ({ohlcPct.toFixed(2)}%)
             </span>
           </div>
+          {isLatestBar && formingInfo && formingInfo.isForming && (
+            <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded font-mono tabular-nums">
+              Đang chạy {formingInfo.includedBars}
+              {formingInfo.expectedBars ? `/${formingInfo.expectedBars}` : ''}
+            </span>
+          )}
+          {isLatestBar &&
+            formingInfo &&
+            !formingInfo.isForming &&
+            formingInfo.expectedBars !== null &&
+            formingInfo.includedBars < formingInfo.expectedBars && (
+              <span
+                className="text-[10px] font-medium text-text-secondary bg-bg-elevated px-1.5 py-0.5 rounded font-mono tabular-nums"
+                title="Dữ liệu CSV bị thiếu nến con trong khung giờ này"
+              >
+                Thiếu nến {formingInfo.includedBars}/{formingInfo.expectedBars}
+              </span>
+            )}
         </div>
       )}
 

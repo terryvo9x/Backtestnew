@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Candle } from '../../data/timeSeries';
+import { getNextBucketEndIndex, getPrevBucketEndIndex } from '../../data/timeframeUtils';
 
 interface ReplayState {
   candles: Candle[];
@@ -19,6 +20,8 @@ interface ReplayState {
   setTradeAmount: (amount: number) => void;
   nextStep: (step?: number) => void;
   prevStep: (step?: number) => void;
+  nextTimeframeStep: (timeframe: string) => void;
+  prevTimeframeStep: (timeframe: string) => void;
   triggerResetView: () => void;
 }
 
@@ -92,6 +95,41 @@ export const useReplayStore = create<ReplayState>((set) => ({
     set((state) => {
       if (state.candles.length === 0) return state;
       const prev = Math.max(0, state.currentIndex - step);
+      if (prev === state.currentIndex) return state;
+      return {
+        prevIndex: state.currentIndex,
+        currentIndex: prev,
+        isPlaying: false,
+      };
+    }),
+
+  nextTimeframeStep: (timeframe) =>
+    set((state) => {
+      if (state.candles.length === 0) return state;
+      const next = getNextBucketEndIndex(
+        state.candles,
+        state.currentIndex,
+        timeframe,
+        state.baseMinutes
+      );
+      if (next === state.currentIndex) {
+        return { isPlaying: false };
+      }
+      return {
+        prevIndex: state.currentIndex,
+        currentIndex: next,
+      };
+    }),
+
+  prevTimeframeStep: (timeframe) =>
+    set((state) => {
+      if (state.candles.length === 0) return state;
+      const prev = getPrevBucketEndIndex(
+        state.candles,
+        state.currentIndex,
+        timeframe,
+        state.baseMinutes
+      );
       if (prev === state.currentIndex) return state;
       return {
         prevIndex: state.currentIndex,

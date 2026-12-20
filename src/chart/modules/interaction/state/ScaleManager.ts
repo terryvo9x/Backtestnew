@@ -64,7 +64,7 @@ export class ScaleManager {
 
   public getIndex(x: number): number {
     const cw = Math.max(0.01, this.config.candleWidth);
-    return Math.floor((x + this.config.offsetX) / cw);
+    return Math.round((x + this.config.offsetX) / cw);
   }
 
   public getFractionalIndex(x: number): number {

@@ -57,8 +57,8 @@ export class GridRenderer {
     }
 
     // Vertical grid lines (Time) — adaptive pixel spacing (~100px apart minimum)
-    const startIdx = Math.max(0, scale.getIndex(0));
-    const endIdx = Math.min(visibleCandles.length - 1, scale.getIndex(chartWidth));
+    const startIdx = Math.max(0, scale.getIndex(0) - 1);
+    const endIdx = Math.min(visibleCandles.length - 1, scale.getIndex(chartWidth) + 1);
     const minPixelsBetweenLabels = 96;
     const rawBars = Math.max(1, Math.ceil(minPixelsBetweenLabels / Math.max(0.5, viewState.scaleX)));
     const gridDensity = niceStep(rawBars);
@@ -66,7 +66,7 @@ export class GridRenderer {
     ctx.beginPath();
     const firstGridIdx = Math.ceil(startIdx / gridDensity) * gridDensity;
     for (let i = firstGridIdx; i <= endIdx; i += gridDensity) {
-      const x = Math.round(scale.getX(i)) + 0.5;
+      const x = Math.floor(scale.getX(i)) + 0.5;
       if (x < 0 || x > chartWidth) continue;
       ctx.moveTo(x, 0);
       ctx.lineTo(x, chartHeight);

@@ -141,3 +141,132 @@ export const aggregateCandles = (
 
   return aggregated;
 };
+
+/**
+ * Returns the index of the LAST base candle belonging to the same UTC timeframe bucket as `fromIndex`.
+ * Used to snap initial replay/drill positions to a 100% closed higher-timeframe candle.
+ */
+export const getBucketEndIndex = (
+  baseCandles: Candle[],
+  fromIndex: number,
+  timeframe: string,
+  baseMinutes: number = 1
+): number => {
+  if (baseCandles.length === 0) return 0;
+  const clamped = Math.max(0, Math.min(fromIndex, baseCandles.length - 1));
+  if (getTimeframeMinutes(timeframe) <= Math.max(1, baseMinutes)) {
+    return clamped;
+  }
+
+  const bucket = getBucketTime(baseCandles[clamped].time, timeframe);
+  let idx = clamped;
+  while (
+    idx + 1 < baseCandles.length &&
+    getBucketTime(baseCandles[idx + 1].time, timeframe) === bucket
+  ) {
+    idx++;
+  }
+  return idx;
+};
+
+/**
+ * Advances replay to the exact closing base candle of the current (if still forming)
+ * or next UTC timeframe bucket. Never drifts out of sync across gaps or weekends.
+ */
+export const getNextBucketEndIndex = (
+  baseCandles: Candle[],
+  currentIndex: number,
+  timeframe: string,
+  baseMinutes: number = 1
+): number => {
+  if (baseCandles.length === 0) return 0;
+  const maxIdx = baseCandles.length - 1;
+  const clamped = Math.max(0, Math.min(currentIndex, maxIdx));
+  if (getTimeframeMinutes(timeframe) <= Math.max(1, baseMinutes)) {
+    return Math.min(maxIdx, clamped + 1);
+  }
+
+  const currentBucket = getBucketTime(baseCandles[clamped].time, timeframe);
+  if (
+    clamped + 1 <= maxIdx &&
+    getBucketTime(baseCandles[clamped + 1].time, timeframe) === currentBucket
+  ) {
+    return getBucketEndIndex(baseCandles, clamped, timeframe, baseMinutes);
+  }
+
+  if (clamped >= maxIdx) return maxIdx;
+  return getBucketEndIndex(baseCandles, clamped + 1, timeframe, baseMinutes);
+};
+
+/**
+ * Steps replay backward to the exact closing base candle of the previous UTC timeframe bucket.
+ */
+export const getPrevBucketEndIndex = (
+  baseCandles: Candle[],
+  currentIndex: number,
+  timeframe: string,
+  baseMinutes: number = 1
+): number => {
+  if (baseCandles.length === 0) return 0;
+  const maxIdx = baseCandles.length - 1;
+  const clamped = Math.max(0, Math.min(currentIndex, maxIdx));
+  if (getTimeframeMinutes(timeframe) <= Math.max(1, baseMinutes)) {
+    return Math.max(0, clamped - 1);
+  }
+
+  const currentBucket = getBucketTime(baseCandles[clamped].time, timeframe);
+  let startIdx = clamped;
+  while (
+    startIdx > 0 &&
+    getBucketTime(baseCandles[startIdx - 1].time, timeframe) === currentBucket
+  ) {
+    startIdx--;
+  }
+  return Math.max(0, startIdx - 1);
+};
+
+export interface FormingCandleInfo {
+  isForming: boolean;
+  includedBars: number;
+  expectedBars: number | null;
+}
+
+/**
+ * Strictly causal check (zero lookahead) telling whether the latest visible HTF candle
+ * at `currentIndex` is still forming or already closed on its UTC boundary.
+ */
+export const getFormingCandleInfo = (
+  baseCandles: Candle[],
+  currentIndex: number,
+  timeframe: string,
+  baseMinutes: number = 1
+): FormingCandleInfo | null => {
+  if (baseCandles.length === 0) return null;
+  const safeBase = Math.max(1, baseMinutes);
+  const targetMin = getTimeframeMinutes(timeframe);
+  if (targetMin <= safeBase) return null;
+
+  const maxIdx = Math.max(0, Math.min(currentIndex, baseCandles.length - 1));
+  const currentBase = baseCandles[maxIdx];
+  const currentBucket = getBucketTime(currentBase.time, timeframe);
+
+  let startIdx = maxIdx;
+  while (
+    startIdx > 0 &&
+    getBucketTime(baseCandles[startIdx - 1].time, timeframe) === currentBucket
+  ) {
+    startIdx--;
+  }
+
+  const includedBars = maxIdx - startIdx + 1;
+  const expectedBars = targetMin % safeBase === 0 ? targetMin / safeBase : null;
+  const isForming =
+    getBucketTime(currentBase.time + safeBase * 60 * 1000, timeframe) === currentBucket;
+
+  return {
+    isForming,
+    includedBars,
+    expectedBars,
+  };
+};
+

@@ -2,24 +2,21 @@ import React from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw } from 'lucide-react';
 import { useReplayStore } from '../store/replayStore';
 import { useChartStore } from '../store/chartStore';
-import { getStepCount } from '../../data/timeframeUtils';
 
 export const ReplayBar: React.FC = () => {
   const {
     isPlaying,
     setIsPlaying,
-    nextStep,
-    prevStep,
+    nextTimeframeStep,
+    prevTimeframeStep,
     speed,
     setSpeed,
     tradeAmount,
     setTradeAmount,
-    baseMinutes,
     candles,
   } = useReplayStore();
   const { timeframe } = useChartStore();
 
-  const stepSize = getStepCount(timeframe, baseMinutes);
   const hasData = candles.length > 0;
   const candlesPerSec = (speed * 0.65).toFixed(speed < 10 ? 1 : 0);
 
@@ -59,10 +56,10 @@ export const ReplayBar: React.FC = () => {
       {/* Step & Play Controls */}
       <div className="flex items-center gap-1 shrink-0">
         <button
-          onClick={() => prevStep(stepSize)}
+          onClick={() => prevTimeframeStep(timeframe)}
           disabled={!hasData}
           className="tv-button w-8 h-8 md:w-7 md:h-7 disabled:opacity-35 disabled:pointer-events-none"
-          title="Lùi 1 nến [Mũi tên trái]"
+          title="Lùi 1 nến đóng [Mũi tên trái]"
         >
           <SkipBack size={15} />
         </button>
@@ -79,10 +76,10 @@ export const ReplayBar: React.FC = () => {
         </button>
 
         <button
-          onClick={() => nextStep(stepSize)}
+          onClick={() => nextTimeframeStep(timeframe)}
           disabled={!hasData}
           className="tv-button w-8 h-8 md:w-7 md:h-7 disabled:opacity-35 disabled:pointer-events-none"
-          title="Tiến 1 nến [Mũi tên phải]"
+          title="Tiến 1 nến đóng [Mũi tên phải]"
         >
           <SkipForward size={15} />
         </button>

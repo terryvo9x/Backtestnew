@@ -4,6 +4,7 @@ import { parseMarketCSV } from '../../data/csvParser';
 import { useReplayStore } from './replayStore';
 import { useChartStore } from './chartStore';
 import { useTradeStore } from './tradeStore';
+import { getBucketEndIndex, getPrevBucketEndIndex } from '../../data/timeframeUtils';
 
 export interface DrillInfo {
   symbol: string;
@@ -58,10 +59,15 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     set({ activeDatasetId: id });
     const minutesPerCandle = dataset.baseMinutes || 1;
     const candlesPerH1 = Math.max(1, Math.round(60 / minutesPerCandle));
-    const targetIdx = Math.min(
+    const activeTf = useChartStore.getState().timeframe || '1h';
+    const rawTargetIdx = Math.min(
       dataset.candles.length - 1,
       Math.max(50, 200 * candlesPerH1)
     );
+    let targetIdx = getBucketEndIndex(dataset.candles, rawTargetIdx, activeTf, minutesPerCandle);
+    if (targetIdx >= dataset.candles.length - 1 && dataset.candles.length > 1) {
+      targetIdx = getPrevBucketEndIndex(dataset.candles, rawTargetIdx, activeTf, minutesPerCandle);
+    }
 
     // Atomic load: single render, auto-paused, resets chart view via resetCounter
     useReplayStore.getState().loadDataset(dataset.candles, targetIdx, minutesPerCandle);
@@ -202,6 +208,13 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
           ? Math.floor(minStart + Math.random() * (maxStart - minStart))
           : minStart;
     }
+
+    // Snap drill starting index to a 100% closed H1 candle boundary (exact 4xM15 = 1xH1)
+    const snappedEnd = getBucketEndIndex(targetDataset.candles, chosenIndex, '1h', minutesPerCandle);
+    chosenIndex =
+      snappedEnd < targetDataset.candles.length - 1
+        ? snappedEnd
+        : getPrevBucketEndIndex(targetDataset.candles, chosenIndex, '1h', minutesPerCandle);
 
     // Clear old drawings & active/stale trades for a clean fresh drill
     useTradeStore.getState().resetTrades();
