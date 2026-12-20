@@ -19,10 +19,12 @@ import {
   ChevronDown,
   Plus,
   MoreHorizontal,
+  Keyboard,
 } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { IndicatorModal } from './IndicatorModal';
 import { TradeModal } from './TradeModal';
+import { ShortcutsModal } from './ShortcutsModal';
 
 export const TopBar: React.FC = () => {
   const { isPlaying, tradeAmount, candles, currentIndex } = useReplayStore();
@@ -48,6 +50,7 @@ export const TopBar: React.FC = () => {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isIndicatorsOpen, setIsIndicatorsOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isQuickTradeOpen, setIsQuickTradeOpen] = useState(false);
   const [isSymbolMenuOpen, setIsSymbolMenuOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -95,6 +98,13 @@ export const TopBar: React.FC = () => {
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Listen for global ? shortcut to toggle shortcuts guide
+  useEffect(() => {
+    const onToggle = () => setIsShortcutsOpen((v) => !v);
+    window.addEventListener('toggle-shortcuts-modal', onToggle);
+    return () => window.removeEventListener('toggle-shortcuts-modal', onToggle);
   }, []);
 
   const handleQuickTrade = (type: 'BUY' | 'SELL') => {
@@ -238,10 +248,11 @@ export const TopBar: React.FC = () => {
 
         {/* Desktop Timeframe Strip */}
         <div className="hidden md:flex items-center gap-0.5 shrink-0">
-          {TIMEFRAMES.map((tf) => (
+          {TIMEFRAMES.map((tf, idx) => (
             <button
               key={tf}
               onClick={() => setTimeframe(tf)}
+              title={`Khung ${tf} [Phím ${idx + 1}]`}
               className={`h-7 px-2 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
                 timeframe === tf
                   ? 'bg-accent/15 text-accent font-semibold'
@@ -438,6 +449,14 @@ export const TopBar: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setIsShortcutsOpen(true)}
+          className="hidden md:flex tv-button h-7 w-7"
+          title="Phím tắt nhanh (?)"
+        >
+          <Keyboard size={14} />
+        </button>
+
+        <button
           onClick={() => setIsSettingsOpen(true)}
           className="hidden md:flex tv-button h-7 w-7"
           title="Cài đặt màu sắc biểu đồ"
@@ -517,6 +536,16 @@ export const TopBar: React.FC = () => {
               <button
                 onClick={() => {
                   setIsMoreMenuOpen(false);
+                  setIsShortcutsOpen(true);
+                }}
+                className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
+              >
+                <Keyboard size={14} />
+                <span>Phím tắt nhanh</span>
+              </button>
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
                   setIsSettingsOpen(true);
                 }}
                 className="w-full px-3 py-2.5 flex items-center gap-2.5 text-text-primary hover:bg-bg-elevated"
@@ -541,6 +570,7 @@ export const TopBar: React.FC = () => {
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
       <IndicatorModal isOpen={isIndicatorsOpen} onClose={() => setIsIndicatorsOpen(false)} />
+      <ShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
       <TradeModal />
     </header>
   );

@@ -108,6 +108,21 @@ export default function App() {
       const replay = useReplayStore.getState();
       const datasetState = useDatasetStore.getState();
 
+      if (e.key >= '1' && e.key <= '8') {
+        const tf = TIMEFRAMES[Number(e.key) - 1];
+        if (tf) {
+          e.preventDefault();
+          setTimeframe(tf);
+        }
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('toggle-shortcuts-modal'));
+        return;
+      }
+
       switch (e.code) {
         case 'Space':
           e.preventDefault();
@@ -148,7 +163,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stepSize, setActiveTool]);
+  }, [stepSize, setActiveTool, setTimeframe]);
 
   return (
     <div className="flex flex-col h-[100dvh] bg-bg-primary text-text-primary overflow-hidden font-sans">
