@@ -253,18 +253,6 @@ export const TopBar: React.FC = () => {
           ))}
         </div>
 
-        <div className="h-4 w-px bg-border mx-0.5 md:mx-1 hidden md:block shrink-0" />
-
-        {/* Random Drill Button (desktop) */}
-        <button
-          onClick={() => startRandomDrill()}
-          className="hidden md:flex h-7 px-2.5 bg-accent/10 hover:bg-accent/20 text-accent rounded-md text-[11px] font-semibold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          title="Tạo bài tập ngẫu nhiên ~200 nến H1 [Phím R]"
-        >
-          <Shuffle size={13} />
-          <span className="hidden lg:inline">Bài tập ngẫu nhiên</span>
-        </button>
-
         <div className="h-4 w-px bg-border mx-1 hidden md:block shrink-0" />
 
         {/* Indicators (desktop) */}
@@ -412,13 +400,14 @@ export const TopBar: React.FC = () => {
           )}
         </div>
 
-        {/* Mobile Shuffle */}
+        {/* Single Random Drill button placed right next to Quick Trade */}
         <button
           onClick={() => startRandomDrill()}
-          className="md:hidden tv-button h-8 w-8 text-accent"
-          title="Bài tập ngẫu nhiên"
+          className="h-8 md:h-7 px-2 bg-accent/10 hover:bg-accent/20 text-accent rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title="Bài tập ngẫu nhiên (~200 nến H1) [Phím R]"
         >
-          <Shuffle size={15} />
+          <Shuffle size={14} />
+          <span className="hidden xl:inline">Bài tập mới</span>
         </button>
 
         {/* Desktop controls */}

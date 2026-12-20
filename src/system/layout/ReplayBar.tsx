@@ -1,8 +1,7 @@
 import React from 'react';
-import { Play, Pause, SkipBack, SkipForward, RotateCcw, Shuffle } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, RotateCcw } from 'lucide-react';
 import { useReplayStore } from '../store/replayStore';
 import { useChartStore } from '../store/chartStore';
-import { useDatasetStore } from '../store/datasetStore';
 import { getStepCount } from '../../data/timeframeUtils';
 
 export const ReplayBar: React.FC = () => {
@@ -19,7 +18,6 @@ export const ReplayBar: React.FC = () => {
     candles,
   } = useReplayStore();
   const { timeframe } = useChartStore();
-  const { startRandomDrill } = useDatasetStore();
 
   const stepSize = getStepCount(timeframe, baseMinutes);
   const hasData = candles.length > 0;
@@ -27,17 +25,6 @@ export const ReplayBar: React.FC = () => {
 
   return (
     <div className="absolute bottom-[34px] md:bottom-9 left-1/2 -translate-x-1/2 z-40 bg-bg-secondary/95 backdrop-blur-md border border-border rounded-xl md:rounded-lg shadow-lg px-2 md:px-2.5 py-1.5 flex items-center gap-1.5 md:gap-2 select-none max-w-[calc(100%-16px)]">
-      {/* New Random Drill */}
-      <button
-        onClick={() => startRandomDrill()}
-        className="flex items-center justify-center gap-1.5 px-2.5 h-8 md:h-auto md:py-1 bg-accent hover:bg-accent-hover text-white rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
-        title="Làm mới bài tập ngẫu nhiên (~200 nến H1 bối cảnh) [Phím R]"
-      >
-        <Shuffle size={13} />
-        <span className="hidden sm:inline">Bài tập mới</span>
-      </button>
-
-      <div className="h-4 w-px bg-border shrink-0" />
 
       {/* Risk Amount */}
       <label className="flex items-center gap-1 bg-bg-primary px-2 h-8 md:h-auto md:py-1 rounded-md border border-border text-[11px] shrink-0">
