@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { TopBar } from './system/layout/TopBar';
 import { LeftToolbar } from './system/layout/LeftToolbar';
-import { RightPanel } from './system/layout/RightPanel';
 import { BottomPanel } from './system/layout/BottomPanel';
 import { Chart } from './chart/Chart';
 import { ReplayBar } from './system/layout/ReplayBar';
@@ -13,7 +12,7 @@ import { useChartStore } from './system/store/chartStore';
 import { useTradeStore } from './system/store/tradeStore';
 import { useThemeStore } from './system/store/themeStore';
 import { useDatasetStore } from './system/store/datasetStore';
-import { getStepCount } from './data/timeframeUtils';
+import { TIMEFRAMES, getStepCount } from './data/timeframeUtils';
 import {
   Check,
   AlertCircle,
@@ -22,11 +21,8 @@ import {
   CandlestickChart,
   Pencil,
   History,
-  Wallet,
-  List,
+  Database,
 } from 'lucide-react';
-
-type MobileSheet = 'none' | 'journal' | 'account' | 'watchlist';
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(
@@ -44,12 +40,13 @@ function useIsMobile() {
 
 export default function App() {
   const { isPlaying, nextStep, speed, baseMinutes, candles } = useReplayStore();
-  const { timeframe, toast, clearToast, showToast, activeTool, setRightPanelTab } = useChartStore();
+  const { timeframe, setTimeframe, toast, clearToast, activeTool, setActiveTool } = useChartStore();
   const { positions } = useTradeStore();
   const { isDarkMode } = useThemeStore();
+  const { setIsDatasetModalOpen } = useDatasetStore();
   const isMobile = useIsMobile();
 
-  const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
+  const [showJournalSheet, setShowJournalSheet] = useState(false);
   const [showMobileTools, setShowMobileTools] = useState(false);
 
   useEffect(() => {
@@ -69,7 +66,7 @@ export default function App() {
   // Reset mobile overlays when switching back to desktop width
   useEffect(() => {
     if (!isMobile) {
-      setMobileSheet('none');
+      setShowJournalSheet(false);
       setShowMobileTools(false);
     }
   }, [isMobile]);
@@ -94,22 +91,22 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isPlaying, nextStep, speed, stepSize]);
 
-  // Global hotkeys
+  // Global hotkeys (ignore Ctrl/Meta/Alt combos so browser shortcuts keep working)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
+        e.target instanceof HTMLSelectElement ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
       ) {
         return;
       }
 
       const replay = useReplayStore.getState();
       const datasetState = useDatasetStore.getState();
-      const activeDs = datasetState.datasets.find((d) => d.id === datasetState.activeDatasetId);
-      const symbol = activeDs?.symbol || 'CUSTOM';
-      const currentCandle = replay.candles[replay.currentIndex];
 
       switch (e.code) {
         case 'Space':
@@ -130,62 +127,59 @@ export default function App() {
           e.preventDefault();
           datasetState.startRandomDrill();
           break;
+        case 'KeyZ':
+          e.preventDefault();
+          setActiveTool('rectangle');
+          break;
         case 'KeyB':
-          if (currentCandle) {
-            useTradeStore.getState().openPosition({
-              symbol,
-              type: 'BUY',
-              mode: 'MARKET',
-              entryPrice: currentCandle.close,
-              entryTime: currentCandle.time,
-              size: replay.tradeAmount,
-            });
-            showToast(`Khớp BUY Market @ ${currentCandle.close}`, 'success');
-          }
+          e.preventDefault();
+          setActiveTool('long');
           break;
         case 'KeyS':
-          if (currentCandle) {
-            useTradeStore.getState().openPosition({
-              symbol,
-              type: 'SELL',
-              mode: 'MARKET',
-              entryPrice: currentCandle.close,
-              entryTime: currentCandle.time,
-              size: replay.tradeAmount,
-            });
-            showToast(`Khớp SELL Market @ ${currentCandle.close}`, 'success');
-          }
+          e.preventDefault();
+          setActiveTool('short');
+          break;
+        case 'KeyF':
+          e.preventDefault();
+          setActiveTool('fibonacci');
           break;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stepSize, showToast]);
-
-  const openMobileSheet = (sheet: MobileSheet) => {
-    if (sheet === mobileSheet) {
-      setMobileSheet('none');
-      return;
-    }
-    if (sheet === 'account') setRightPanelTab('trade');
-    if (sheet === 'watchlist') setRightPanelTab('watchlist');
-    setMobileSheet(sheet);
-  };
+  }, [stepSize, setActiveTool]);
 
   return (
     <div className="flex flex-col h-[100dvh] bg-bg-primary text-text-primary overflow-hidden font-sans">
       <TopBar />
 
       {isMobile ? (
-        /* Mobile TradingView-like layout: full-width chart + bottom nav + slide-up sheets */
+        /* Mobile TradingView-like layout: 1-tap TF strip + full-width chart + bottom nav */
         <div className="flex-1 flex flex-col overflow-hidden relative min-h-0">
+          {/* 1-tap scrollable timeframe bar for effortless mobile TF switching */}
+          <div className="w-full h-9 border-b border-border bg-bg-primary px-2 flex items-center gap-1 overflow-x-auto select-none shrink-0 z-[65]">
+            {TIMEFRAMES.map((tf) => (
+              <button
+                key={tf}
+                onClick={() => setTimeframe(tf)}
+                className={`h-7 min-w-[40px] px-2.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  timeframe === tf
+                    ? 'bg-accent text-white'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
           {/* Expandable horizontal drawing toolbar */}
           {showMobileTools && (
             <LeftToolbar
               variant="mobile"
               onToolSelected={() => {
-                setMobileSheet('none');
+                setShowJournalSheet(false);
               }}
             />
           )}
@@ -197,11 +191,11 @@ export default function App() {
             <DrillNotification />
           </div>
 
-          {/* Mobile Bottom Sheet Overlay for Journal / Account / Watchlist */}
-          {mobileSheet !== 'none' && (
+          {/* Mobile Bottom Sheet Overlay for Journal & Account Summary */}
+          {showJournalSheet && (
             <div
               className="absolute inset-0 z-[80] bg-black/45 flex flex-col justify-end"
-              onClick={() => setMobileSheet('none')}
+              onClick={() => setShowJournalSheet(false)}
             >
               <div
                 className="bg-bg-primary border-t border-border rounded-t-xl shadow-2xl h-[68dvh] max-h-[560px] flex flex-col overflow-hidden"
@@ -213,14 +207,10 @@ export default function App() {
                   </div>
                   <div className="flex items-center justify-between px-3 py-1.5">
                     <span className="text-xs font-semibold text-text-primary">
-                      {mobileSheet === 'journal'
-                        ? 'Nhật ký & Lệnh mở'
-                        : mobileSheet === 'account'
-                          ? 'Tài khoản luyện tập'
-                          : 'Danh sách cặp tiền CSV'}
+                      Nhật ký & Lệnh mở
                     </span>
                     <button
-                      onClick={() => setMobileSheet('none')}
+                      onClick={() => setShowJournalSheet(false)}
                       className="tv-button w-8 h-8"
                       aria-label="Đóng"
                     >
@@ -229,18 +219,18 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex-1 overflow-hidden min-h-0">
-                  {mobileSheet === 'journal' ? <BottomPanel /> : <RightPanel />}
+                  <BottomPanel />
                 </div>
               </div>
             </div>
           )}
 
-          {/* Mobile Bottom Navigation Bar */}
+          {/* Clean 4-tab Mobile Bottom Navigation Bar */}
           <nav className="shrink-0 bg-bg-primary border-t border-border flex items-center justify-around px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] z-[90] select-none">
             <button
-              onClick={() => setMobileSheet('none')}
+              onClick={() => setShowJournalSheet(false)}
               className={`flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 transition-colors ${
-                mobileSheet === 'none' ? 'text-accent' : 'text-text-secondary'
+                !showJournalSheet ? 'text-accent' : 'text-text-secondary'
               }`}
             >
               <CandlestickChart size={18} />
@@ -249,7 +239,7 @@ export default function App() {
 
             <button
               onClick={() => {
-                setMobileSheet('none');
+                setShowJournalSheet(false);
                 setShowMobileTools((v) => !v);
               }}
               className={`relative flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 transition-colors ${
@@ -264,9 +254,9 @@ export default function App() {
             </button>
 
             <button
-              onClick={() => openMobileSheet('journal')}
+              onClick={() => setShowJournalSheet((v) => !v)}
               className={`relative flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 transition-colors ${
-                mobileSheet === 'journal' ? 'text-accent' : 'text-text-secondary'
+                showJournalSheet ? 'text-accent' : 'text-text-secondary'
               }`}
             >
               <History size={18} />
@@ -279,50 +269,33 @@ export default function App() {
             </button>
 
             <button
-              onClick={() => openMobileSheet('account')}
-              className={`flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 transition-colors ${
-                mobileSheet === 'account' ? 'text-accent' : 'text-text-secondary'
-              }`}
+              onClick={() => {
+                setShowJournalSheet(false);
+                setIsDatasetModalOpen(true);
+              }}
+              className="flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 text-text-secondary hover:text-text-primary transition-colors"
             >
-              <Wallet size={18} />
-              <span>Tài khoản</span>
-            </button>
-
-            <button
-              onClick={() => openMobileSheet('watchlist')}
-              className={`flex-1 flex flex-col items-center justify-center py-1 rounded-md text-[10px] font-medium gap-0.5 transition-colors ${
-                mobileSheet === 'watchlist' ? 'text-accent' : 'text-text-secondary'
-              }`}
-            >
-              <List size={18} />
+              <Database size={18} />
               <span>Cặp tiền</span>
             </button>
           </nav>
         </div>
       ) : (
-        /* Desktop TradingView resizable layout */
+        /* Desktop full-width chart (RightPanel removed for maximum blank chart space) */
         <div className="flex flex-1 overflow-hidden min-h-0">
           <LeftToolbar />
           <div className="flex-1 flex overflow-hidden min-w-0">
-            <PanelGroup direction="horizontal">
-              <Panel defaultSize={80} minSize={35}>
-                <PanelGroup direction="vertical">
-                  <Panel defaultSize={74} minSize={25}>
-                    <div className="w-full h-full relative bg-bg-primary overflow-hidden">
-                      <Chart />
-                      <ReplayBar />
-                      <DrillNotification />
-                    </div>
-                  </Panel>
-                  <PanelResizeHandle className="h-[3px] bg-border hover:bg-accent transition-colors cursor-row-resize" />
-                  <Panel defaultSize={26} minSize={10}>
-                    <BottomPanel />
-                  </Panel>
-                </PanelGroup>
+            <PanelGroup direction="vertical">
+              <Panel defaultSize={76} minSize={30}>
+                <div className="w-full h-full relative bg-bg-primary overflow-hidden">
+                  <Chart />
+                  <ReplayBar />
+                  <DrillNotification />
+                </div>
               </Panel>
-              <PanelResizeHandle className="w-[3px] bg-border hover:bg-accent transition-colors cursor-col-resize" />
-              <Panel defaultSize={20} minSize={0} collapsible>
-                <RightPanel />
+              <PanelResizeHandle className="h-[3px] bg-border hover:bg-accent transition-colors cursor-row-resize" />
+              <Panel defaultSize={24} minSize={8}>
+                <BottomPanel />
               </Panel>
             </PanelGroup>
           </div>

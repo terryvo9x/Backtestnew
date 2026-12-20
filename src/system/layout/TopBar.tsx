@@ -50,11 +50,9 @@ export const TopBar: React.FC = () => {
   const [isIndicatorsOpen, setIsIndicatorsOpen] = useState(false);
   const [isQuickTradeOpen, setIsQuickTradeOpen] = useState(false);
   const [isSymbolMenuOpen, setIsSymbolMenuOpen] = useState(false);
-  const [isTfMenuOpen, setIsTfMenuOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   const symbolMenuRef = useRef<HTMLDivElement>(null);
-  const tfMenuRef = useRef<HTMLDivElement>(null);
   const quickTradeRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const mobileFileInputRef = useRef<HTMLInputElement>(null);
@@ -87,9 +85,6 @@ export const TopBar: React.FC = () => {
       const target = e.target as Node;
       if (symbolMenuRef.current && !symbolMenuRef.current.contains(target)) {
         setIsSymbolMenuOpen(false);
-      }
-      if (tfMenuRef.current && !tfMenuRef.current.contains(target)) {
-        setIsTfMenuOpen(false);
       }
       if (quickTradeRef.current && !quickTradeRef.current.contains(target)) {
         setIsQuickTradeOpen(false);
@@ -239,42 +234,7 @@ export const TopBar: React.FC = () => {
           )}
         </div>
 
-        <div className="h-4 w-px bg-border mx-0.5 md:mx-1 shrink-0" />
-
-        {/* Mobile Timeframe Dropdown */}
-        <div className="relative md:hidden shrink-0" ref={tfMenuRef}>
-          <button
-            onClick={() => setIsTfMenuOpen((v) => !v)}
-            className="flex items-center h-8 px-2 bg-accent/12 text-accent rounded-md text-xs font-semibold gap-1"
-            title="Chọn khung thời gian"
-          >
-            <span>{timeframe}</span>
-            <ChevronDown size={12} />
-          </button>
-
-          {isTfMenuOpen && (
-            <div className="absolute top-full left-0 mt-1.5 w-52 bg-bg-secondary border border-border rounded-lg shadow-xl z-[150] p-2">
-              <div className="grid grid-cols-4 gap-1.5">
-                {TIMEFRAMES.map((tf) => (
-                  <button
-                    key={tf}
-                    onClick={() => {
-                      setTimeframe(tf);
-                      setIsTfMenuOpen(false);
-                    }}
-                    className={`h-9 rounded-md text-xs font-semibold transition-colors ${
-                      timeframe === tf
-                        ? 'bg-accent text-white'
-                        : 'bg-bg-primary text-text-primary border border-border'
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <div className="h-4 w-px bg-border mx-0.5 md:mx-1 hidden md:block shrink-0" />
 
         {/* Desktop Timeframe Strip */}
         <div className="hidden md:flex items-center gap-0.5 shrink-0">

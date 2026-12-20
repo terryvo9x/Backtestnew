@@ -3,7 +3,7 @@ import { useTradeStore } from '../store/tradeStore';
 import { useReplayStore } from '../store/replayStore';
 import { useChartStore } from '../store/chartStore';
 import { formatPrice } from '../../data/timeframeUtils';
-import { History, FileText, Download } from 'lucide-react';
+import { History, FileText, Download, RotateCcw } from 'lucide-react';
 import * as ReactWindow from 'react-window';
 
 function formatUTC(timestamp?: number): string {
@@ -18,7 +18,7 @@ function formatUTC(timestamp?: number): string {
 }
 
 export const BottomPanel: React.FC = () => {
-  const { history, positions, balance, equity } = useTradeStore();
+  const { history, positions, balance, equity, resetTrades } = useTradeStore();
   const { showToast } = useChartStore();
   const [activeTab, setActiveTab] = useState<'journal' | 'active'>('journal');
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -201,6 +201,18 @@ export const BottomPanel: React.FC = () => {
               ${equity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </span>
+          {(history.length > 0 || positions.length > 0 || balance !== 100000) && (
+            <button
+              onClick={() => {
+                resetTrades();
+                showToast('Đã đặt lại tài khoản về $100,000.', 'info');
+              }}
+              className="tv-button w-7 h-7 shrink-0"
+              title="Đặt lại tài khoản ($100,000) & xóa lịch sử"
+            >
+              <RotateCcw size={13} />
+            </button>
+          )}
           <button
             onClick={handleExportCSV}
             className="tv-button w-7 h-7 shrink-0"
