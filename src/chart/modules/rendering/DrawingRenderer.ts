@@ -132,11 +132,35 @@ export class DrawingRenderer {
       ctx.stroke();
 
       if (drawing.text) {
+        ctx.save();
+        const leftX = Math.min(x1, x2);
+        const topY = Math.min(y1, y2);
+        const rectW = Math.abs(x2 - x1);
+        const rectH = Math.abs(y2 - y1);
+        const fontSize = drawing.fontSize || 10;
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        const padX = 5;
+        const badgeH = fontSize + 6;
+        const tw = ctx.measureText(drawing.text).width + padX * 2;
+        const rightEdge = leftX + rectW;
+        const badgeX =
+          rectW >= tw + 8
+            ? Math.max(leftX + 4, Math.min(rightEdge - tw - 4, 4))
+            : leftX + 4;
+        const badgeY = rectH >= badgeH + 6 ? topY + 4 : topY + (rectH - badgeH) / 2;
+
         ctx.fillStyle = borderColor;
-        ctx.font = `${drawing.fontSize || 13}px -apple-system, BlinkMacSystemFont, sans-serif`;
-        ctx.textAlign = 'center';
+        ctx.beginPath();
+        ctx.roundRect(badgeX, badgeY, tw, badgeH, 3);
+        ctx.fill();
+
+        const isLightBorder =
+          borderColor.toLowerCase() === '#ffffff' || borderColor.toLowerCase() === '#f59e0b';
+        ctx.fillStyle = isLightBorder ? '#131722' : '#ffffff';
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(drawing.text, x1 + (x2 - x1) / 2, y1 + (y2 - y1) / 2);
+        ctx.fillText(drawing.text, badgeX + padX, badgeY + badgeH / 2 + 0.5);
+        ctx.restore();
       }
       return;
     }

@@ -14,6 +14,8 @@ import {
   MoveRight,
 } from 'lucide-react';
 
+const ZONE_KEY_OPTIONS = ['M5', 'M15', 'H1', 'H4', 'D', 'W'] as const;
+
 export const DrawingSettings: React.FC = () => {
   const {
     selectedDrawingId,
@@ -37,8 +39,21 @@ export const DrawingSettings: React.FC = () => {
   const colors = ['#2962ff', '#089981', '#f23645', '#f59e0b', '#787b86', '#131722', '#ffffff'];
 
   const isFib = selectedDrawing.type === 'fibonacci';
+  const isRect = selectedDrawing.type === 'rectangle';
+  const activeZoneKey = selectedDrawing.settings?.zoneKey as string | undefined;
   const currentFibLevels: FibLevel[] = getFibLevels(selectedDrawing);
   const extendRight = Boolean(selectedDrawing.settings?.extendRight);
+
+  const toggleZoneKey = (key: string) => {
+    const isSame = activeZoneKey === key;
+    updateDrawing(selectedDrawing.id, {
+      text: isSame ? undefined : `KEY ${key}`,
+      settings: {
+        ...selectedDrawing.settings,
+        zoneKey: isSame ? undefined : key,
+      },
+    });
+  };
 
   const updateFibLevel = (idx: number, patch: Partial<FibLevel>) => {
     const next = currentFibLevels.map((lvl, i) => (i === idx ? { ...lvl, ...patch } : lvl));
@@ -160,6 +175,32 @@ export const DrawingSettings: React.FC = () => {
             ))}
           </select>
         </div>
+
+        {/* Rectangle Key Timeframe tags (M5 / M15 / H1 / H4 / D / W) */}
+        {isRect && (
+          <div className="flex items-center gap-0.5 px-1 border-r border-border" title="Đánh dấu Key theo khung thời gian (bấm lại để bỏ)">
+            <span className="text-[10px] font-semibold text-text-secondary mr-0.5 hidden sm:inline">
+              Key
+            </span>
+            {ZONE_KEY_OPTIONS.map((key) => {
+              const isSelectedKey = activeZoneKey === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => toggleZoneKey(key)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                    isSelectedKey
+                      ? 'bg-accent text-white'
+                      : 'bg-bg-primary text-text-secondary border border-border hover:text-text-primary hover:border-accent/50'
+                  }`}
+                  title={isSelectedKey ? `Bỏ nhãn KEY ${key}` : `Đánh dấu KEY ${key}`}
+                >
+                  {key}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Fibonacci quick actions */}
         {isFib && (
